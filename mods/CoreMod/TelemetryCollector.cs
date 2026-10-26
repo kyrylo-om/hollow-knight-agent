@@ -287,6 +287,7 @@ namespace CoreMod
 
             Transform bossTransform = _boss != null ? _boss.transform : null;
             Transform heroTransform = HeroController.instance != null ? HeroController.instance.transform : null;
+            byte bossId = _bossInfo != null ? _bossInfo.Id : BossRegistry.UnknownBossId;
 
             for (int i = 0; i < damageHitboxes.Length && _entityCount < _entities.Length; i++)
             {
@@ -311,36 +312,21 @@ namespace CoreMod
 
                 string name = dh.gameObject.name.ToLowerInvariant();
 
-                if (hm != null && hm.hp > 0 && !name.Contains("barb"))
+                if (ShouldIgnoreEntity(dh, col, name, b, hm, isActivelyDamaging, bossId))
                     continue;
 
                 float progress = 0f;
 
                 if (!isActivelyDamaging)
                 {
-                    if (name.Contains("rock") || name.Contains("barrel") || name.Contains("rubble") ||
-                        name.Contains("debris") || name.Contains("block") || name.Contains("stone") ||
-                        name.Contains("ceiling"))
-                    {
-                        continue;
-                    }
-
-                    progress = GetTelegraphProgress(dh, isActivelyDamaging);
+                    progress = GetTelegraphProgress(dh, isActivelyDamaging, name, bossId);
                     if (progress <= 0f)
                     {
                         continue;
                     }
                 }
 
-                EntityType kind = EntityType.Hazard;
-                if (name.Contains("shockwave") || name.Contains("wave"))
-                {
-                    kind = EntityType.Shockwave;
-                }
-                else if (name.Contains("needle") || name.Contains("projectile") || name.Contains("shot") || name.Contains("beam") || name.Contains("laser"))
-                {
-                    kind = EntityType.Projectile;
-                }
+                EntityType kind = ClassifyEntityType(name, dh, bossId);
 
                 bool facingRight = vel.x > 0.05f || dh.transform.localScale.x > 0;
                 bool isInvulnerable = hm == null || hm.IsInvincible;
@@ -371,6 +357,7 @@ namespace CoreMod
                 {
                     halfWidth = b.extents.x;
                     halfHeight = b.extents.y;
+                    rotation = 0f;
                 }
 
                 _entities[_entityCount++] = new EntityData
@@ -392,7 +379,123 @@ namespace CoreMod
             }
         }
 
-        private static float GetTelegraphProgress(DamageHero dh, bool isActivelyDamaging)
+        private static bool ShouldIgnoreEntity(DamageHero dh, Collider2D col, string name, Bounds b, HealthManager hm, bool isActivelyDamaging, byte bossId)
+        {
+            // 1. General scene environment triggers (pits, hazard respawn zones)
+            if (col.GetComponent<HazardRespawnTrigger>() != null || dh.GetComponent<HazardRespawnTrigger>() != null)
+            {
+                return true;
+            }
+
+            // 2. Room-scale environmental zones (larger than any combat projectile/hazard)
+            // Combat entities (including full-room laser beams) have thickness <= 2.5 units.
+            // Room hazard zones (e.g. static Spike Collider 37x25, room pits) span large areas in BOTH dimensions.
+            if (col is BoxCollider2D boxCol)
+            {
+                float localW = Mathf.Abs(boxCol.size.x * boxCol.transform.lossyScale.x);
+                float localH = Mathf.Abs(boxCol.size.y * boxCol.transform.lossyScale.y);
+                if (Mathf.Min(localW, localH) > 4.0f)
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                if (Mathf.Min(b.size.x, b.size.y) > 4.0f)
+                {
+                    return true;
+                }
+            }
+
+            // 3. Enemy minions / destructible objects with health
+            if (hm != null && hm.hp > 0)
+            {
+                switch (bossId)
+                {
+                    case BossRegistry.HornetProtector:
+                    case BossRegistry.HornetSentinel:
+                        // Hornet spiked thread barbs have a HealthManager with HP, but are combat obstacles
+                        if (name.Contains("barb")) return false;
+                        break;
+                }
+                return true;
+            }
+
+            // 4. Boss-specific entity filters
+            switch (bossId)
+            {
+                case BossRegistry.FalseKnight:
+                case BossRegistry.FailedChampion:
+                    // Inactive ceiling debris / rubble / blocks before they fall
+                    if (!isActivelyDamaging && (name.Contains("rock") || name.Contains("barrel") || name.Contains("rubble") ||
+                        name.Contains("debris") || name.Contains("block") || name.Contains("stone") || name.Contains("ceiling")))
+                    {
+                        return true;
+                    }
+                    break;
+
+                case BossRegistry.CrystalGuardian:
+                case BossRegistry.EnragedGuardian:
+                    // Static environmental ceiling spike colliders
+                    if (name.Contains("spike collider") || name.Contains("roof collider"))
+                    {
+                        return true;
+                    }
+                    if (!isActivelyDamaging && name.Contains("ceiling"))
+                    {
+                        return true;
+                    }
+                    break;
+
+                default:
+                    // Common inactive scenery filter
+                    if (!isActivelyDamaging && name.Contains("ceiling"))
+                    {
+                        return true;
+                    }
+                    break;
+            }
+
+            return false;
+        }
+
+        private static EntityType ClassifyEntityType(string name, DamageHero dh, byte bossId)
+        {
+            // Boss-specific classification rules
+            switch (bossId)
+            {
+                case BossRegistry.HornetProtector:
+                case BossRegistry.HornetSentinel:
+                    if (name.Contains("needle") || name.Contains("barb"))
+                    {
+                        return EntityType.Projectile;
+                    }
+                    break;
+
+                case BossRegistry.CrystalGuardian:
+                case BossRegistry.EnragedGuardian:
+                    if (name.Contains("beam") || name.Contains("laser"))
+                    {
+                        return EntityType.Projectile;
+                    }
+                    break;
+            }
+
+            // General classification heuristics
+            if (name.Contains("shockwave") || name.Contains("wave"))
+            {
+                return EntityType.Shockwave;
+            }
+
+            if (name.Contains("projectile") || name.Contains("shot") || name.Contains("beam") || name.Contains("laser") || name.Contains("bullet") || name.Contains("orb"))
+            {
+                return EntityType.Projectile;
+            }
+
+            return EntityType.Hazard;
+        }
+
+        private static float GetTelegraphProgress(DamageHero dh, bool isActivelyDamaging, string name, byte bossId)
         {
             if (isActivelyDamaging)
             {
@@ -446,20 +549,29 @@ namespace CoreMod
                 }
             }
 
-            string objName = dh.gameObject.name.ToLowerInvariant();
-            if ((objName.Contains("beam") || objName.Contains("laser") || objName.Contains("shot")) &&
-                _bossFsm != null && _bossFsm.Fsm != null)
+            // 2. Boss-specific telegraph handling
+            switch (bossId)
             {
-                string bossState = _bossFsm.ActiveStateName?.ToLowerInvariant() ?? "";
-                if (bossState.Contains("aim") || bossState.Contains("laser antic") || bossState.Contains("beam antic"))
-                {
-                    var aimVar = _bossFsm.FsmVariables?.FindFsmFloat("Aim Time") ?? _bossFsm.FsmVariables?.FindFsmFloat("Antic Time");
-                    if (aimVar != null && aimVar.Value > 0f)
+                case BossRegistry.CrystalGuardian:
+                case BossRegistry.EnragedGuardian:
+                    if ((name.Contains("beam") || name.Contains("laser") || name.Contains("shot")) &&
+                        _bossFsm != null && _bossFsm.Fsm != null)
                     {
-                        return Mathf.Max(0f, aimVar.Value - _fsmStateTime);
+                        string bossState = _bossFsm.ActiveStateName?.ToLowerInvariant() ?? "";
+                        if (bossState.Contains("aim") || bossState.Contains("laser antic") || bossState.Contains("beam antic"))
+                        {
+                            if (dh.transform.position.y < 16f || (_boss != null && Mathf.Abs(dh.transform.position.y - _boss.transform.position.y) < 5f))
+                            {
+                                var aimVar = _bossFsm.FsmVariables?.FindFsmFloat("Aim Time") ?? _bossFsm.FsmVariables?.FindFsmFloat("Antic Time");
+                                if (aimVar != null && aimVar.Value > 0f)
+                                {
+                                    return Mathf.Max(0f, aimVar.Value - _fsmStateTime);
+                                }
+                                return Mathf.Max(0.01f, _fsmStateTime);
+                            }
+                        }
                     }
-                    return Mathf.Max(0.01f, _fsmStateTime);
-                }
+                    break;
             }
 
             return 0f;

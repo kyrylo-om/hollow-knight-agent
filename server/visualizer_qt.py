@@ -367,6 +367,11 @@ class ArenaCanvas(QWidget):
 
     def _draw_entity(self, p: QPainter, ent: EntityData):
         """Renders dynamic entities (falling rocks, projectiles, shockwaves, telegraph warnings)."""
+        # Skip room-scale environmental hazard colliders (e.g. static ceiling/wall spike bounds like Spike Collider 37x25).
+        # Linear combat hazards and projectiles have thickness <= 2.5 units.
+        if min(ent.bound_width, ent.bound_height) > 3.0:
+            return
+
         sx, sy = self.world_to_screen(ent.x, ent.y)
 
         bw = ent.bound_width if ent.bound_width > 0 else 0.6
