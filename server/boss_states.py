@@ -1595,6 +1595,17 @@ BOSS_FSM_STATES: dict[int, list[str]] = {
 }
 
 
+# Left/right state pairs per boss, swapped when a fight is mirrored horizontally.
+# Up/down states (e.g. Gruz Mother "Slam Up" / "Slam Down") are unaffected by the mirror.
+MIRROR_STATE_PAIRS: dict[int, list[tuple[str, str]]] = {
+    1: [  # Gruz Mother
+        ("Charge Recover L", "Charge Recover R"),
+        ("Go Left", "Go Right"),
+        ("Turn Left", "Turn Right"),
+    ],
+}
+
+
 def get_fsm_state_name(packed_state: int) -> str:
     """'Name (id)', or 'Unknown (id)' for state 0 and ids missing from the table."""
     boss_id = packed_state >> 8
@@ -1614,3 +1625,18 @@ def fsm_one_hot(packed_states: np.ndarray, boss_id: int) -> np.ndarray:
     n_states = len(BOSS_FSM_STATES[boss_id])
     state_id = packed_states & 0xFF
     return np.eye(n_states + 1, dtype=np.float32)[np.where(state_id <= n_states, state_id, 0)]
+
+
+def fsm_mirror_permutation(boss_id: int) -> np.ndarray:
+    """One-hot column order of the mirrored fight: mirrored[:, i] = original[:, perm[i]]."""
+    if boss_id not in MIRROR_STATE_PAIRS:
+        raise KeyError(
+            f"No MIRROR_STATE_PAIRS entry for boss {boss_id}: list its left/right state pairs "
+            "(an empty list if it has none) or disable mirror_augment"
+        )
+    names = fsm_state_names(boss_id)
+    perm = np.arange(len(names))
+    for left, right in MIRROR_STATE_PAIRS[boss_id]:
+        a, b = names.index(left), names.index(right)
+        perm[a], perm[b] = b, a
+    return perm

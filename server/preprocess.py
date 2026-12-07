@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from boss_states import fsm_one_hot, fsm_state_names
+from boss_states import fsm_mirror_permutation, fsm_one_hot, fsm_state_names
 from protocol import (
     EXPECTED_MAGIC,
     ActionButtons,
@@ -190,7 +190,7 @@ def _observe(
     }
 
 
-def _mirror(steps: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+def _mirror(steps: dict[str, np.ndarray], boss_id: int) -> dict[str, np.ndarray]:
     """Horizontally mirrored copy of unscaled step arrays (episode_id is left to the caller)."""
     mirrored = dict(steps)
 
@@ -203,6 +203,8 @@ def _mirror(steps: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     boss = steps["obs_boss"].copy()
     boss[:, [_BOSS["dx"], _BOSS["boss_vx"]]] *= -1
     mirrored["obs_boss"] = boss
+
+    mirrored["obs_fsm"] = steps["obs_fsm"][:, fsm_mirror_permutation(boss_id)]
 
     for key in ("label_pressed", "label_held_frac"):
         labels = steps[key].copy()
@@ -287,7 +289,7 @@ class Preprocessor:
         # 4. Mirror-augment train
         if cfg.mirror_augment:
             train_parts += [
-                {**_mirror(part), "episode_id": part["episode_id"] + len(episodes)}
+                {**_mirror(part, self.boss_id), "episode_id": part["episode_id"] + len(episodes)}
                 for part in train_parts
             ]
 
