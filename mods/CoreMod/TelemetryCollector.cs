@@ -729,8 +729,27 @@ namespace CoreMod
         private static EpisodeStatus ReadStatus(int knightHp, int bossHp)
         {
             if (knightHp <= 0) return EpisodeStatus.KnightDied;
-            if (_boss != null && bossHp <= 0) return EpisodeStatus.BossDefeated;
+            if (IsBossDefeated(bossHp)) return EpisodeStatus.BossDefeated;
             return EpisodeStatus.InProgress;
+        }
+
+        private static bool IsBossDefeated(int bossHp)
+        {
+            if (_boss == null) return false;
+
+            byte bossId = _bossInfo != null ? _bossInfo.Id : BossRegistry.UnknownBossId;
+            switch (bossId)
+            {
+                case BossRegistry.FalseKnight:
+                case BossRegistry.FailedChampion:
+                    // Armor HP resets on stagger; actual defeat occurs when the exposed maggot
+                    // is killed and FalseyControl enters Death Anim Start (82) .. Cough (87).
+                    byte stateId = (byte)(_bossFsmState & 0xFF);
+                    return stateId >= 82 && stateId <= 87;
+
+                default:
+                    return bossHp <= 0;
+            }
         }
 
         // =====================================================================
