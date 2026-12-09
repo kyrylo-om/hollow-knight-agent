@@ -455,3 +455,6 @@ Directory.Build.props
 /server/venv/
 *.bin
 Recordings/
+
+server/data/
+server/runs/

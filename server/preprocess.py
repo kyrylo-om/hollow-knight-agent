@@ -7,6 +7,7 @@ at inference time through the same feature code, using the saved vocabulary and 
 
 Usage:
     python preprocess.py recordings/*.bin --out data/gruz_mother
+    python preprocess.py recordings/ --out data/gruz_mother   # a directory works too
 """
 
 from __future__ import annotations
@@ -410,12 +411,15 @@ class Preprocessor:
 
 def main():
     parser = argparse.ArgumentParser(description="Build BC train/val arrays from RecordMod recordings.")
-    parser.add_argument("recordings", nargs="+", type=Path, help="Episode .bin files")
+    parser.add_argument("recordings", nargs="+", type=Path, help="Episode .bin files or directories containing them")
     parser.add_argument("--out", type=Path, required=True, help="Output directory")
     args = parser.parse_args()
 
+    paths = [f for p in args.recordings for f in (sorted(p.glob("*.bin")) if p.is_dir() else [p])]
+    assert paths, "No .bin recordings found"
+
     pre = Preprocessor(PreprocessConfig())
-    train, val = pre.build_dataset(args.recordings)
+    train, val = pre.build_dataset(paths)
 
     args.out.mkdir(parents=True, exist_ok=True)
     np.savez(args.out / "train.npz", **train)
