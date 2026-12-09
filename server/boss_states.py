@@ -1617,12 +1617,12 @@ def get_fsm_state_name(packed_state: int) -> str:
 
 def fsm_state_names(boss_id: int) -> list[str]:
     """One-hot column names for a boss: column 0 is the unknown state, column i is state id i."""
-    return ["Unknown", *BOSS_FSM_STATES[boss_id]]
+    return ["Unknown", *BOSS_FSM_STATES.get(boss_id, [])]
 
 
 def fsm_one_hot(packed_states: np.ndarray, boss_id: int) -> np.ndarray:
     """(T,) packed FSM states -> (T, N + 1) float32 one-hot; unknown or out-of-range ids map to column 0."""
-    n_states = len(BOSS_FSM_STATES[boss_id])
+    n_states = len(BOSS_FSM_STATES.get(boss_id, []))
     state_id = packed_states & 0xFF
     return np.eye(n_states + 1, dtype=np.float32)[np.where(state_id <= n_states, state_id, 0)]
 

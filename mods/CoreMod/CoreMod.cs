@@ -57,6 +57,8 @@ namespace CoreMod
 
         private void OnHeroUpdate()
         {
+            TelemetryCollector.PollInputs();
+
             if (Input.GetKeyDown(KeyCode.Alpha5) || Input.GetKeyDown(KeyCode.Keypad5))
             {
                 Log("[Hotkey 5] Restarting boss encounter...");

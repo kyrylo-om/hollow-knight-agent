@@ -27,6 +27,7 @@ namespace CoreMod
         private static ushort _bossFsmState;
         private static ushort _prevBossFsmState;
         private static float _fsmStateTime;
+        private static ActionButtons _pendingPressed;
         private static readonly EntityData[] _entities = new EntityData[64];
         private static int _entityCount;
 
@@ -82,6 +83,20 @@ namespace CoreMod
         }
 
         /// <summary>
+        /// Call once per Update to latch single-frame button presses (WasPressed)
+        /// so they are never dropped between 50 Hz FixedUpdate ticks.
+        /// </summary>
+        public static void PollInputs()
+        {
+            if (!_active) return;
+
+            InputHandler ih = InputHandler.Instance;
+            if (ih == null || ih.inputActions == null) return;
+
+            _pendingPressed |= ReadPressed(ih.inputActions);
+        }
+
+        /// <summary>
         /// Ends any active episode. Call when ticking stops (e.g. the mod is disabled).
         /// </summary>
         public static void Stop()
@@ -101,6 +116,7 @@ namespace CoreMod
             _frameId = 0;
             _prevKnightHp = PlayerData.instance.health;
             _invulnRemaining = 0f;
+            _pendingPressed = ActionButtons.None;
             _bossInfo = BossRegistry.FindBossByScene(GameManager.instance.GetSceneNameString());
             BindBoss(null);
 
@@ -113,6 +129,7 @@ namespace CoreMod
         {
             if (!_active) return;
             _active = false;
+            _pendingPressed = ActionButtons.None;
             TelemetryProvider.DispatchEpisodeEnd();
             if (CoreMod.Settings.Logging) Modding.Logger.LogDebug("[Telemetry] EPISODE END");
         }
@@ -724,7 +741,8 @@ namespace CoreMod
         {
             HeroActions actions = InputHandler.Instance.inputActions;
             f.ActionHeld = ReadHeld(actions);
-            f.ActionPressed = ReadPressed(actions);
+            f.ActionPressed = _pendingPressed;
+            _pendingPressed = ActionButtons.None;
         }
 
         private static ActionButtons ReadHeld(HeroActions a)
