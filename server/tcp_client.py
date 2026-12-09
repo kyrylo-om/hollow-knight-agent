@@ -1,162 +1,254 @@
 """
-TCP client for communicating with Hollow Knight's TrainMod server.
-Handles socket transport, connection retries, binary handshakes,
-and lockstep telemetry frame reception & action dispatch.
+Client for TrainMod's agent protocol (message table: README.md, game side: mods/TrainMod/AgentSession.cs).
+
+    client = TrainClient(port=11451)
+    client.connect()                                   # retries until the game listens, then handshakes
+    header, frame = client.reset(boss_id=4)            # enter a boss; returns the fight's first frame
+    result = client.step([ActionButtons.ATTACK] * 4)   # one mask per tick; returns those ticks' frames
+    if result.status != EpisodeStatus.IN_PROGRESS: ...
+
+While the client is connected, the game owns no time of its own during a fight: it waits for each step.
 """
 
 from __future__ import annotations
 
 import socket
 import time
+import warnings
+from collections.abc import Sequence
+from dataclasses import dataclass
 
 from protocol import (
-    ENTITY_STRUCT,
-    FRAME_STRUCT,
-    HANDSHAKE_MAGIC,
-    HANDSHAKE_STRUCT,
-    HEADER_STRUCT,
-    ActionButtons,
-    ActionPacket,
-    EntityData,
+    ENVELOPE_STRUCT,
+    EPISODE_END_STRUCT,
+    EPISODE_START_STRUCT,
+    ERROR_STRUCT,
+    EXPECTED_MAGIC,
+    FRAMES_STRUCT,
+    HELLO_STRUCT,
+    PROTOCOL_VERSION,
+    RESET_STRUCT,
+    STEP_STRUCT,
     EpisodeHeader,
-    FrameDataHeader,
+    EpisodeStatus,
+    ErrorCode,
+    Frame,
+    MessageType,
+    unpack_frames,
 )
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 11451
+MAX_STEP_TICKS = 255
 
 
-def read_exact(sock: socket.socket, num_bytes: int) -> bytes:
-    """Reads exactly num_bytes from a socket or raises ConnectionError on EOF."""
-    buf = bytearray()
-    while len(buf) < num_bytes:
-        chunk = sock.recv(num_bytes - len(buf))
-        if not chunk:
-            raise ConnectionError("Socket connection closed by server.")
-        buf.extend(chunk)
+class ProtocolError(Exception):
+    """The game sent something this client can't follow; the connection is unusable."""
+
+
+class GameError(Exception):
+    """An Error message from the game."""
+
+    def __init__(self, seq: int, code: ErrorCode | int, text: str):
+        super().__init__(f"{code.name if isinstance(code, ErrorCode) else code}: {text} (seq {seq})")
+        self.seq = seq
+        self.code = code
+        self.text = text
+
+
+@dataclass
+class Hello:
+    version: int
+    fixed_clock: bool
+    data_magic: int
+    fixed_dt: float
+
+
+@dataclass
+class StepResult:
+    frames: list[Frame]  # One per tick run; fewer than requested when the fight ended during the step
+    status: EpisodeStatus  # IN_PROGRESS while the fight goes on
+
+
+def _read_exact(sock: socket.socket, num_bytes: int) -> bytes:
+    buf = bytearray(num_bytes)
+    view = memoryview(buf)
+    got = 0
+    while got < num_bytes:
+        n = sock.recv_into(view[got:])
+        if n == 0:
+            raise ConnectionError("TrainMod closed the connection")
+        got += n
     return bytes(buf)
 
 
 class TrainClient:
-    """
-    Client interface managing lockstep TCP communication with Hollow Knight TrainMod.
-    """
-
     def __init__(self, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT):
         self.host = host
         self.port = port
         self.sock: socket.socket | None = None
-        self.header: EpisodeHeader | None = None
-        self.is_connected: bool = False
+        self.hello: Hello | None = None
+        self.header: EpisodeHeader | None = None  # Header of the current (or last) fight
+        self.episode: int | None = None  # The game's id of the current (or last) fight
+        self.status = EpisodeStatus.ABORTED  # Of the current fight; IN_PROGRESS between reset and its end
+        self.held_mismatches = 0  # Ticks where the game saw other buttons than the ones sent
+        self._seq = 0
 
-    def connect(self, retry_interval: float = 1.0) -> EpisodeHeader:
-        """
-        Connects to TrainMod, retrying until the server is listening, and completes the handshake.
-        """
-        print(f"Connecting to Hollow Knight TrainMod at {self.host}:{self.port}...")
+    # =========================================================================
+    # Connection
+    # =========================================================================
+
+    def connect(self, retry_interval: float = 1.0) -> Hello:
+        """Connects (retrying until TrainMod listens) and exchanges Hello."""
         while True:
             try:
-                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                sock.connect((self.host, self.port))
-                self.sock = sock
-                self.is_connected = True
-                print("Connected to TrainMod server!")
+                sock = socket.create_connection((self.host, self.port))
                 break
-            except (ConnectionRefusedError, OSError):
-                print(
-                    f"Waiting for Hollow Knight TrainMod on {self.port}... "
-                    f"(retrying in {retry_interval:.1f}s)"
-                )
+            except OSError:
+                print(f"Waiting for TrainMod on {self.host}:{self.port}... (retrying in {retry_interval:.1f}s)")
                 time.sleep(retry_interval)
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.sock = sock
 
-        return self._perform_handshake()
+        msg_type, payload = self._read()
+        if msg_type != MessageType.HELLO or len(payload) != HELLO_STRUCT.size:
+            raise ProtocolError(f"Expected Hello from the game, got {msg_type} ({len(payload)} bytes)")
+        version, fixed_clock, _, magic, fixed_dt = HELLO_STRUCT.unpack(payload)
+        self.hello = Hello(version, bool(fixed_clock), magic, fixed_dt)
+        if version != PROTOCOL_VERSION or magic != EXPECTED_MAGIC:
+            raise ProtocolError(
+                f"Game speaks protocol {version} / data 0x{magic:X}, "
+                f"this client {PROTOCOL_VERSION} / 0x{EXPECTED_MAGIC:X}"
+            )
+        self._send(MessageType.HELLO, HELLO_STRUCT.pack(PROTOCOL_VERSION, 0, 0, EXPECTED_MAGIC, 0.0))
 
-    def _perform_handshake(self) -> EpisodeHeader:
-        """Reads EpisodeFileHeader from server and sends Handshake ACK."""
-        assert self.sock is not None, "Socket must be connected before handshake."
-        print("Performing handshake with game server...")
-
-        # 1. Read 16-byte EpisodeFileHeader from server
-        header_raw = read_exact(self.sock, HEADER_STRUCT.size)
-        self.header = EpisodeHeader.unpack(header_raw)
-        print(
-            f"Received Episode Header: Boss '{self.header.boss_name}' (ID: {self.header.boss_id}), "
-            f"Difficulty: {self.header.difficulty_name}, Nail: {self.header.nail_damage}, "
-            f"Masks: {self.header.max_health}"
-        )
-
-        # 2. Send 4-byte Handshake Ack ("HKRD")
-        ack_bytes = HANDSHAKE_STRUCT.pack(HANDSHAKE_MAGIC)
-        self.sock.sendall(ack_bytes)
-        print("Handshake acknowledged (HKRD). Starting lockstep loop!\n")
-        return self.header
-
-    def receive_frame(self) -> tuple[FrameDataHeader, list[EntityData]]:
-        """
-        Receives a telemetry frame from TrainMod:
-        - 84-byte FrameDataHeader
-        - Trailing EntityData items (40 bytes each) if entity_count > 0
-        """
-        if self.sock is None or not self.is_connected:
-            raise ConnectionError("Cannot receive frame: Not connected to TrainMod.")
-
-        # 1. Read 84-byte FrameDataHeader
-        frame_raw = read_exact(self.sock, FRAME_STRUCT.size)
-        frame_hdr = FrameDataHeader.unpack(frame_raw)
-
-        # 2. Read dynamic entities if present
-        entities: list[EntityData] = []
-        if frame_hdr.entity_count > 0:
-            ent_raw = read_exact(self.sock, ENTITY_STRUCT.size * frame_hdr.entity_count)
-            entities = [EntityData(*values) for values in ENTITY_STRUCT.iter_unpack(ent_raw)]
-
-        return frame_hdr, entities
-
-    def send_action(
-        self,
-        step_id: int,
-        action: ActionButtons,
-        command_flags: int = 0,
-    ) -> None:
-        """
-        Sends an 8-byte ActionPacket back to TrainMod in lockstep.
-        """
-        if self.sock is None or not self.is_connected:
-            raise ConnectionError("Cannot send action: Not connected to TrainMod.")
-
-        packet = ActionPacket(
-            step_id=step_id,
-            action_held=action,
-            command_flags=command_flags,
-        )
-        self.sock.sendall(packet.pack())
-
-    def step(
-        self,
-        step_id: int,
-        action: ActionButtons,
-        command_flags: int = 0,
-    ) -> tuple[FrameDataHeader, list[EntityData]]:
-        """
-        Convenience lockstep step: sends action and waits for the next telemetry frame.
-        """
-        self.send_action(step_id, action, command_flags)
-        return self.receive_frame()
+        if not self.hello.fixed_clock:
+            warnings.warn("TrainMod's fixed clock is off (CoreMod menu): lockstep with the game is not exact")
+        print(f"Connected to TrainMod on {self.host}:{self.port} (fixed_dt {fixed_dt:g} s)")
+        return self.hello
 
     def close(self) -> None:
-        """Closes the connection cleanly."""
-        self.is_connected = False
         if self.sock is not None:
             try:
                 self.sock.close()
-            except Exception:
+            except OSError:
                 pass
             self.sock = None
-        print("TrainClient connection closed.")
 
     def __enter__(self) -> TrainClient:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         self.close()
+
+    # =========================================================================
+    # Fights
+    # =========================================================================
+
+    def reset(self, boss_id: int | None, difficulty: int = 0) -> tuple[EpisodeHeader, Frame]:
+        """
+        Enters the boss (0 = Attuned, 1 = Ascended, 2 = Radiant) and returns the new fight's header and first frame.
+        A fight still running is ended as Aborted. With boss_id None, waits for a fight entered by hand instead.
+        """
+        if boss_id is None:
+            seq = 0
+        else:
+            seq = self._next_seq()
+            self._send(MessageType.RESET, RESET_STRUCT.pack(seq, boss_id, difficulty))
+
+        while True:
+            msg_type, payload = self._read()
+            if msg_type == MessageType.EPISODE_START:
+                (self.episode,) = EPISODE_START_STRUCT.unpack_from(payload)
+                self.header = EpisodeHeader.unpack(payload[EPISODE_START_STRUCT.size :])
+                if self.header.magic != EXPECTED_MAGIC:
+                    raise ProtocolError(f"Episode header magic 0x{self.header.magic:X}")
+                self.status = EpisodeStatus.IN_PROGRESS
+            elif msg_type == MessageType.FRAMES:
+                reply_seq, episode, frames = self._unpack_frames(payload)
+                if reply_seq != seq:
+                    continue  # A fight entered by hand before the game read the reset; the reset ends it
+                if episode != self.episode or len(frames) != 1:
+                    raise ProtocolError(f"Reset reply for fight {episode} with {len(frames)} frames, "
+                                        f"expected fight {self.episode} with 1")
+                return self.header, frames[0]
+            elif msg_type == MessageType.EPISODE_END:
+                pass  # The fight the reset replaced
+            else:
+                self._unexpected(msg_type, payload)
+
+    def step(self, masks: Sequence[int]) -> StepResult:
+        """Runs one tick per button mask (ActionButtons) and returns the frames of those ticks."""
+        if self.status != EpisodeStatus.IN_PROGRESS:
+            raise RuntimeError("No fight is running: call reset() first")
+        if not 1 <= len(masks) <= MAX_STEP_TICKS:
+            raise ValueError(f"A step runs 1..{MAX_STEP_TICKS} ticks, got {len(masks)}")
+
+        seq = self._next_seq()
+        self._send(MessageType.STEP, STEP_STRUCT.pack(seq, len(masks)) + bytes(int(m) for m in masks))
+
+        msg_type, payload = self._read()
+        if msg_type != MessageType.FRAMES:
+            self._unexpected(msg_type, payload)
+        reply_seq, episode, frames = self._unpack_frames(payload)
+        if reply_seq != seq or episode != self.episode:
+            raise ProtocolError(f"Step {seq} of fight {self.episode} answered as step {reply_seq} of fight {episode}")
+        self._check_held(masks, frames)
+
+        if len(frames) == len(masks) and frames[-1].header.is_done == EpisodeStatus.IN_PROGRESS:
+            return StepResult(frames, EpisodeStatus.IN_PROGRESS)
+
+        # The fight ended during the step: EpisodeEnd follows
+        msg_type, payload = self._read()
+        if msg_type != MessageType.EPISODE_END:
+            self._unexpected(msg_type, payload)
+        episode, status = EPISODE_END_STRUCT.unpack(payload)
+        if episode != self.episode:
+            raise ProtocolError(f"EpisodeEnd for fight {episode} during fight {self.episode}")
+        self.status = EpisodeStatus(status)
+        return StepResult(frames, self.status)
+
+    # =========================================================================
+    # Messages
+    # =========================================================================
+
+    def _next_seq(self) -> int:
+        self._seq = self._seq % 0xFFFFFFFF + 1  # 0 is reserved for fights the agent didn't ask for
+        return self._seq
+
+    def _send(self, msg_type: MessageType, payload: bytes) -> None:
+        if self.sock is None:
+            raise ConnectionError("Not connected to TrainMod")
+        self.sock.sendall(ENVELOPE_STRUCT.pack(msg_type, len(payload)) + payload)
+
+    def _read(self) -> tuple[MessageType | int, bytes]:
+        if self.sock is None:
+            raise ConnectionError("Not connected to TrainMod")
+        msg_type, length = ENVELOPE_STRUCT.unpack(_read_exact(self.sock, ENVELOPE_STRUCT.size))
+        payload = _read_exact(self.sock, length)
+        try:
+            return MessageType(msg_type), payload
+        except ValueError:
+            return msg_type, payload
+
+    def _unpack_frames(self, payload: bytes) -> tuple[int, int, list[Frame]]:
+        seq, episode, count = FRAMES_STRUCT.unpack_from(payload)
+        return seq, episode, unpack_frames(payload, FRAMES_STRUCT.size, count)
+
+    def _unexpected(self, msg_type: MessageType | int, payload: bytes) -> None:
+        if msg_type == MessageType.ERROR:
+            seq, code = ERROR_STRUCT.unpack_from(payload)
+            text = payload[ERROR_STRUCT.size :].decode("utf-8", errors="replace")
+            raise GameError(seq, ErrorCode(code) if code in ErrorCode._value2member_map_ else code, text)
+        raise ProtocolError(f"Unexpected message {msg_type!r} ({len(payload)} bytes)")
+
+    def _check_held(self, masks: Sequence[int], frames: list[Frame]) -> None:
+        """frames[i] shows the buttons the game read for tick i, which should be masks[i]."""
+        mismatches = sum(int(f.header.action_held) != int(m) for m, f in zip(masks, frames))
+        if mismatches and not self.held_mismatches:
+            frame = next(f for m, f in zip(masks, frames) if int(f.header.action_held) != int(m))
+            warnings.warn(
+                f"Game read other buttons than sent (frame {frame.header.frame_id}: {frame.header.action_held!r}); "
+                "is a key held on the keyboard? Counted in held_mismatches from now on"
+            )
+        self.held_mismatches += mismatches

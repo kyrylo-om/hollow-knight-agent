@@ -141,44 +141,56 @@ LEGACY_FRAME_STRUCT = struct.Struct("<I 12f i 3f 3H 8B H")  # 84 bytes
 # Offsets 38..39: H (2B)
 ENTITY_STRUCT = struct.Struct("<8f 2h 2B H")
 
-# 4. ActionPacket: 8 bytes
-# Offsets 0..3: I (4B step_id)
-# Offset 4: B (1B action_held)
-# Offset 5: B (1B command_flags)
-# Offsets 6..7: H (2B reserved)
-ACTION_PACKET_STRUCT = struct.Struct("<I B B H")
-HANDSHAKE_MAGIC = 0x4B485244  # "HKRD" in ASCII little-endian (4 bytes)
-HANDSHAKE_STRUCT = struct.Struct("<I")
-
 assert HEADER_STRUCT.size == 40
 assert LEGACY_HEADER_STRUCT.size == 32
 assert FRAME_STRUCT.size == 88
 assert LEGACY_FRAME_STRUCT.size == 84
 assert ENTITY_STRUCT.size == 40
-assert ACTION_PACKET_STRUCT.size == 8
-assert HANDSHAKE_STRUCT.size == 4
+
+
+# Agent protocol (must match mods/TrainMod/Messages.cs). Every message is an envelope
+# [u8 type][u32 payload length] followed by the payload. Message table: server/README.md.
+
+PROTOCOL_VERSION = 1
+
+
+class MessageType(IntEnum):
+    HELLO = 1  # Both directions
+    EPISODE_START = 2  # Game -> agent
+    FRAMES = 3
+    EPISODE_END = 4
+    ERROR = 5
+    STEP = 16  # Agent -> game
+    RESET = 17
+
+
+class ErrorCode(IntEnum):
+    BAD_MESSAGE = 1  # The game disconnects after sending it
+    VERSION_MISMATCH = 2  # The game disconnects after sending it
+    UNKNOWN_BOSS = 3
+    NO_EPISODE = 4
+
+
+ENVELOPE_STRUCT = struct.Struct("<B I")
+HELLO_STRUCT = struct.Struct("<H B B Q f")  # version, fixed_clock, reserved, data magic, fixed_dt
+EPISODE_START_STRUCT = struct.Struct("<I")  # episode, then the 40-byte EpisodeFileHeader
+FRAMES_STRUCT = struct.Struct("<I I B")  # seq, episode, n, then n x (FrameDataHeader + entities)
+EPISODE_END_STRUCT = struct.Struct("<I B")  # episode, EpisodeStatus
+ERROR_STRUCT = struct.Struct("<I B")  # seq, ErrorCode, then UTF-8 text
+STEP_STRUCT = struct.Struct("<I B")  # seq, n, then n button masks (ActionButtons)
+RESET_STRUCT = struct.Struct("<I B B")  # seq, boss id, difficulty
+
+assert ENVELOPE_STRUCT.size == 5
+assert HELLO_STRUCT.size == 16
+assert FRAMES_STRUCT.size == 9
+assert EPISODE_END_STRUCT.size == 5
+assert ERROR_STRUCT.size == 5
+assert STEP_STRUCT.size == 5
+assert RESET_STRUCT.size == 6
 
 
 # Dataclass fields are declared in struct order, so unpack is cls(*values)
 # and __post_init__ turns the raw integers into enums.
-
-
-@dataclass
-class ActionPacket:
-    step_id: int
-    action_held: ActionButtons
-    command_flags: int = 0
-    reserved: int = 0
-
-    def __post_init__(self):
-        self.action_held = ActionButtons(self.action_held)
-
-    def pack(self) -> bytes:
-        return ACTION_PACKET_STRUCT.pack(*astuple(self))
-
-    @classmethod
-    def unpack(cls, buffer: bytes) -> ActionPacket:
-        return cls(*ACTION_PACKET_STRUCT.unpack_from(buffer))
 
 
 @dataclass
@@ -355,6 +367,21 @@ class FrameDataHeader:
 class Frame:
     header: FrameDataHeader
     entities: list[EntityData]
+
+
+def unpack_frames(buffer: bytes, offset: int, count: int) -> list[Frame]:
+    """Parses count frames (header + entities each) packed back to back; the buffer must end with the last one."""
+    frames = []
+    for _ in range(count):
+        header = FrameDataHeader.unpack(buffer[offset : offset + FRAME_STRUCT.size])
+        offset += FRAME_STRUCT.size
+        end = offset + header.entity_count * ENTITY_STRUCT.size
+        entities = [EntityData(*values) for values in ENTITY_STRUCT.iter_unpack(buffer[offset:end])]
+        frames.append(Frame(header=header, entities=entities))
+        offset = end
+    if offset != len(buffer):
+        raise ValueError(f"Frames payload has {len(buffer) - offset} bytes left after {count} frames")
+    return frames
 
 
 # Stream / File Reader

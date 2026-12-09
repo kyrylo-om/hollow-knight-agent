@@ -311,31 +311,35 @@ class Preprocessor:
         return train, val
 
     def _episode_steps(self, ep: RawEpisode, episode_id: int) -> dict[str, np.ndarray]:
-        """Unscaled step arrays of one episode: windows [t, t+K) starting at the first frame."""
+        """
+        Unscaled step arrays of one episode. Step i observes frame t = i*K; its labels and hit flags cover the
+        K ticks after it, frames [t+1, t+K]. Frame t's own input was read before frame t was captured, so it can't
+        be a reaction to it; live, the first action sent after frame t drives tick t+1 the same way.
+        """
         cols = ep.frames
         n = len(cols["frame_id"])
         k = self.config.decision_interval
 
-        starts = np.arange(0, n, k)
-        if n - starts[-1] < k and cols["is_done"][-1] == EpisodeStatus.IN_PROGRESS:
-            starts = starts[:-1]  # Partial final window without the terminal frame
-        ends = np.minimum(starts + k, n)
-        window = slice(0, ends[-1])
+        starts = np.arange(0, n - 1, k)  # Observed frames with at least one frame after them
+        ends = np.minimum(starts + k, n - 1)  # Last frame of each window (inclusive)
+        if ends[-1] - starts[-1] < k and cols["is_done"][-1] == EpisodeStatus.IN_PROGRESS:
+            starts, ends = starts[:-1], ends[:-1]  # Partial final window without the terminal frame
+        # Window i is frames [starts[i]+1, ends[i]]: index j of `after` is frame j+1, so it starts at starts[i]
+        after = slice(1, ends[-1] + 1)
 
         step_cols = {name: column[starts] for name, column in cols.items()}
         steps = _observe(step_cols, ep.header, int(cols["boss_hp"][0]), self.config.fsm_time_clip)
 
-        steps["label_pressed"] = np.logical_or.reduceat(_buttons(cols["action_pressed"][window]), starts)
-        held = np.add.reduceat(_buttons(cols["action_held"][window]).astype(np.float32), starts)
+        steps["label_pressed"] = np.logical_or.reduceat(_buttons(cols["action_pressed"][after]), starts)
+        held = np.add.reduceat(_buttons(cols["action_held"][after]).astype(np.float32), starts)
         steps["label_held_frac"] = held / (ends - starts)[:, None].astype(np.float32)
 
-        flags = cols["flags"][window]
+        flags = cols["flags"][after]
         steps["boss_hit_any"] = np.logical_or.reduceat(_bit(flags, FrameFlags.BOSS_HIT), starts)
         steps["knight_hit_any"] = np.logical_or.reduceat(_bit(flags, FrameFlags.KNIGHT_HIT), starts)
 
-        nxt = np.append(starts[1:], n - 1)  # The last step uses the episode's final frame
-        steps["boss_hp_delta"] = cols["boss_hp"][nxt] - cols["boss_hp"][starts]
-        steps["knight_hp_delta"] = cols["knight_hp"][nxt] - cols["knight_hp"][starts]
+        steps["boss_hp_delta"] = cols["boss_hp"][ends] - cols["boss_hp"][starts]
+        steps["knight_hp_delta"] = cols["knight_hp"][ends] - cols["knight_hp"][starts]
 
         n_steps = len(starts)
         steps["episode_id"] = np.full(n_steps, episode_id, dtype=np.int64)

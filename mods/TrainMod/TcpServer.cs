@@ -1,297 +1,211 @@
 using System;
-using System.IO;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
-using CoreMod;
 
 namespace TrainMod
 {
     /// <summary>
-    /// High-performance TCP socket server for TrainMod.
-    /// Manages client connection, sends binary telemetry frames, and receives action commands in lockstep.
+    /// Message transport for one agent connection on 127.0.0.1. Everything runs on Unity's main thread:
+    /// accepting and polling never block, reading a message blocks until it has fully arrived.
+    /// A client that closes its socket (or dies) shows up as a failed read or send, never as a timeout.
     /// </summary>
     public class TcpServer : IDisposable
     {
         public const int DefaultPort = 11451;
-        public const uint HandshakeAckMagic = 0x4B485244; // "HKRD" in little-endian ASCII
+        public const string PortArgument = "--hk-port";
+        public const string PortEnvironmentVariable = "HK_AGENT_PORT";
 
-        private TcpListener _listener;
-        private TcpClient _client;
-        private NetworkStream _stream;
         private readonly int _port;
+        private TcpListener _listener;
+        private Socket _client;
 
-        private readonly byte[] _sendBuffer = new byte[65536];
-        private readonly byte[] _recvBuffer = new byte[8];
-        private readonly byte[] _headerBuffer = new byte[System.Runtime.InteropServices.Marshal.SizeOf<EpisodeFileHeader>()];
+        private readonly byte[] _envelope = new byte[Protocol.EnvelopeSize];
+        private byte[] _receiveBuffer = new byte[256];
+        private readonly List<ArraySegment<byte>> _sendSegments = new List<ArraySegment<byte>>(2);
 
-        private readonly object _lock = new object();
-        private bool _isDisposed;
-
-        public bool IsRunning { get; private set; }
-        public bool IsClientConnected
-        {
-            get
-            {
-                lock (_lock)
-                {
-                    return _client != null && _client.Connected && _stream != null;
-                }
-            }
-        }
-
-        public TcpServer(int port = DefaultPort)
+        public TcpServer(int port)
         {
             _port = port;
         }
 
+        public int Port => _port;
+        public bool IsRunning => _listener != null;
+        public bool IsConnected => _client != null;
+
         /// <summary>
-        /// Starts the TCP listener on localhost without blocking.
+        /// The port from "--hk-port N" (or "--hk-port=N") on the game's command line, else HK_AGENT_PORT, else 11451.
+        /// One port per game instance lets several instances train at once.
         /// </summary>
+        public static int ResolvePort()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                string value = null;
+                if (args[i] == PortArgument && i + 1 < args.Length) value = args[i + 1];
+                else if (args[i].StartsWith(PortArgument + "=")) value = args[i].Substring(PortArgument.Length + 1);
+                if (value != null && int.TryParse(value, out int port)) return port;
+            }
+
+            string env = Environment.GetEnvironmentVariable(PortEnvironmentVariable);
+            if (!string.IsNullOrEmpty(env) && int.TryParse(env, out int envPort)) return envPort;
+
+            return DefaultPort;
+        }
+
         public void Start()
         {
-            lock (_lock)
+            if (IsRunning) return;
+            try
             {
-                if (IsRunning || _isDisposed) return;
+                _listener = new TcpListener(IPAddress.Loopback, _port);
+                _listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                _listener.Start(1);
+                Modding.Logger.Log($"[TrainMod.TcpServer] Listening on 127.0.0.1:{_port}");
+            }
+            catch (Exception ex)
+            {
+                _listener = null;
+                Modding.Logger.LogError($"[TrainMod.TcpServer] Failed to listen on port {_port}: {ex}");
+            }
+        }
 
-                try
-                {
-                    _listener = new TcpListener(IPAddress.Loopback, _port);
-                    _listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-                    _listener.Start(1);
-                    IsRunning = true;
-                    Modding.Logger.Log($"[TrainMod.TcpServer] Listening on 127.0.0.1:{_port}");
-                }
-                catch (Exception ex)
-                {
-                    Modding.Logger.LogError($"[TrainMod.TcpServer] Failed to start listener on port {_port}: {ex}");
-                }
+        /// <summary>Accepts a waiting connection without blocking. True when a new client was accepted.</summary>
+        public bool TryAccept()
+        {
+            if (!IsRunning || IsConnected || !_listener.Pending()) return false;
+
+            try
+            {
+                _client = _listener.AcceptSocket();
+                _client.NoDelay = true;
+                _client.ReceiveTimeout = 0; // Wait for the agent as long as it takes
+                _client.SendTimeout = 0;
+                Modding.Logger.Log($"[TrainMod.TcpServer] Client connected from {_client.RemoteEndPoint}.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Modding.Logger.LogError($"[TrainMod.TcpServer] Error accepting client: {ex}");
+                Disconnect();
+                return false;
             }
         }
 
         /// <summary>
-        /// Polls for a new incoming connection and completes the handshake if pending.
+        /// True when a message has started to arrive, or the client has closed the connection (the next read fails).
+        /// Never blocks.
         /// </summary>
-        public bool TryAcceptClient(in EpisodeFileHeader currentHeader)
+        public bool HasIncoming()
         {
-            lock (_lock)
+            if (!IsConnected) return false;
+            try
             {
-                if (!IsRunning || _isDisposed) return false;
-
-                // If already connected, nothing to accept
-                if (_client != null && _client.Connected) return true;
-
-                // Check if any incoming connection is pending
-                if (_listener == null || !_listener.Pending()) return false;
-
-                try
-                {
-                    DisconnectClient();
-
-                    _client = _listener.AcceptTcpClient();
-                    _client.NoDelay = true; // Disable Nagle's algorithm for immediate dispatch
-                    _client.SendBufferSize = 65536;
-                    _client.ReceiveBufferSize = 65536;
-                    _client.SendTimeout = 1000;
-                    _client.ReceiveTimeout = 1000;
-
-                    _stream = _client.GetStream();
-                    Modding.Logger.Log($"[TrainMod.TcpServer] Client connected from {_client.Client.RemoteEndPoint}. Performing handshake...");
-
-                    // 1. Send EpisodeFileHeader (16 bytes)
-                    SendEpisodeHeader(currentHeader);
-
-                    // 2. Read HandshakeAckMagic (4 bytes "HKRD")
-                    byte[] ackBuf = new byte[4];
-                    if (!ReadExact(_stream, ackBuf, 0, 4))
-                    {
-                        Modding.Logger.LogWarn("[TrainMod.TcpServer] Client disconnected during handshake.");
-                        DisconnectClient();
-                        return false;
-                    }
-
-                    uint ack = BitConverter.ToUInt32(ackBuf, 0);
-                    if (ack != HandshakeAckMagic)
-                    {
-                        Modding.Logger.LogWarn($"[TrainMod.TcpServer] Invalid handshake magic: 0x{ack:X8} (expected 0x{HandshakeAckMagic:X8}).");
-                        DisconnectClient();
-                        return false;
-                    }
-
-                    Modding.Logger.Log("[TrainMod.TcpServer] Handshake successful! Lockstep training active.");
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    Modding.Logger.LogError($"[TrainMod.TcpServer] Error accepting client: {ex}");
-                    DisconnectClient();
-                    return false;
-                }
+                return _client.Poll(0, SelectMode.SelectRead);
+            }
+            catch (Exception)
+            {
+                return true; // Let the read report the failure
             }
         }
 
         /// <summary>
-        /// Sends an episode header packet (16 bytes) to the client.
+        /// Blocks until a whole message has arrived. False when the client disconnected or sent a broken envelope
+        /// (the connection is closed then). The payload stays valid until the next read.
         /// </summary>
-        public unsafe void SendEpisodeHeader(in EpisodeFileHeader header)
+        public bool ReadMessage(out MessageType type, out byte[] payload, out int length)
         {
-            lock (_lock)
+            type = 0;
+            payload = _receiveBuffer;
+            length = 0;
+            if (!IsConnected) return false;
+
+            if (!ReceiveExact(_envelope, Protocol.EnvelopeSize)) return false;
+            type = (MessageType)_envelope[0];
+            length = (int)BitConverter.ToUInt32(_envelope, 1);
+            if (length < 0 || length > Protocol.MaxPayload)
             {
-                if (_stream == null) return;
+                Modding.Logger.LogError($"[TrainMod.TcpServer] Message {type} claims {length} bytes; closing the connection.");
+                Disconnect();
+                return false;
+            }
 
-                fixed (byte* dest = _headerBuffer)
-                {
-                    *(EpisodeFileHeader*)dest = header;
-                }
+            if (_receiveBuffer.Length < length) _receiveBuffer = new byte[Math.Max(length, _receiveBuffer.Length * 2)];
+            payload = _receiveBuffer;
+            return ReceiveExact(_receiveBuffer, length);
+        }
 
-                _stream.Write(_headerBuffer, 0, sizeof(EpisodeFileHeader));
-                _stream.Flush();
+        /// <summary>Sends one message as a single write. False (and disconnected) when the client is gone.</summary>
+        public bool Send(MessageType type, PayloadBuilder payload)
+        {
+            if (!IsConnected) return false;
+
+            _envelope[0] = (byte)type;
+            uint length = (uint)payload.Length;
+            for (int i = 0; i < 4; i++) _envelope[1 + i] = (byte)(length >> (8 * i));
+
+            _sendSegments.Clear();
+            _sendSegments.Add(new ArraySegment<byte>(_envelope, 0, Protocol.EnvelopeSize));
+            if (payload.Length > 0) _sendSegments.Add(new ArraySegment<byte>(payload.Buffer, 0, payload.Length));
+
+            try
+            {
+                int total = Protocol.EnvelopeSize + payload.Length;
+                int sent = _client.Send(_sendSegments);
+                if (sent != total) throw new SocketException((int)SocketError.MessageSize);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Modding.Logger.LogWarn($"[TrainMod.TcpServer] Failed to send {type}: {ex.Message}");
+                Disconnect();
+                return false;
             }
         }
 
-        /// <summary>
-        /// Sends a frame packet (84 bytes header + 40 bytes * entityCount) over the socket.
-        /// </summary>
-        public unsafe bool SendFrame(in FrameDataHeader frame, EntityData[] entities, int entityCount)
+        public void Disconnect()
         {
-            lock (_lock)
-            {
-                if (_stream == null || _client == null || !_client.Connected) return false;
-
-                int frameBytes = sizeof(FrameDataHeader);
-                int entitiesBytes = (entityCount > 0 && entities != null) ? entityCount * sizeof(EntityData) : 0;
-                int totalBytes = frameBytes + entitiesBytes;
-
-                if (totalBytes > _sendBuffer.Length)
-                {
-                    Modding.Logger.LogError($"[TrainMod.TcpServer] Frame payload size {totalBytes} exceeds buffer length {_sendBuffer.Length}.");
-                    return false;
-                }
-
-                try
-                {
-                    fixed (byte* dest = _sendBuffer)
-                    {
-                        *(FrameDataHeader*)dest = frame;
-
-                        if (entitiesBytes > 0)
-                        {
-                            fixed (EntityData* src = entities)
-                            {
-                                Buffer.MemoryCopy(src, dest + frameBytes, _sendBuffer.Length - frameBytes, entitiesBytes);
-                            }
-                        }
-                    }
-
-                    _stream.Write(_sendBuffer, 0, totalBytes);
-                    _stream.Flush();
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    Modding.Logger.LogWarn($"[TrainMod.TcpServer] Failed to send frame: {ex.Message}");
-                    DisconnectClient();
-                    return false;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Reads an 8-byte ActionPacket from the client (step_id: uint32, action_held: uint8, command_flags: uint8, reserved: uint16).
-        /// Returns false if timeout occurs or client disconnects.
-        /// </summary>
-        public bool ReceiveAction(out uint stepId, out ActionButtons actions, out byte commandFlags, int timeoutMs = 1000)
-        {
-            stepId = 0;
-            actions = ActionButtons.None;
-            commandFlags = 0;
-
-            lock (_lock)
-            {
-                if (_stream == null || _client == null || !_client.Connected) return false;
-
-                try
-                {
-                    _client.ReceiveTimeout = timeoutMs;
-                    if (!ReadExact(_stream, _recvBuffer, 0, 8))
-                    {
-                        Modding.Logger.LogWarn("[TrainMod.TcpServer] Client disconnected while reading action.");
-                        DisconnectClient();
-                        return false;
-                    }
-
-                    stepId = BitConverter.ToUInt32(_recvBuffer, 0);
-                    actions = (ActionButtons)_recvBuffer[4];
-                    commandFlags = _recvBuffer[5];
-                    return true;
-                }
-                catch (IOException ex)
-                {
-                    Modding.Logger.LogWarn($"[TrainMod.TcpServer] ReceiveAction timeout or I/O error: {ex.Message}");
-                    DisconnectClient();
-                    return false;
-                }
-                catch (Exception ex)
-                {
-                    Modding.Logger.LogError($"[TrainMod.TcpServer] ReceiveAction unexpected error: {ex}");
-                    DisconnectClient();
-                    return false;
-                }
-            }
-        }
-
-        public void DisconnectClient()
-        {
-            lock (_lock)
-            {
-                if (_stream != null)
-                {
-                    try { _stream.Close(); } catch { }
-                    _stream = null;
-                }
-
-                if (_client != null)
-                {
-                    try { _client.Close(); } catch { }
-                    _client = null;
-                    Modding.Logger.Log("[TrainMod.TcpServer] Client disconnected. Input control restored to player.");
-                }
-            }
-        }
-
-        public void Stop()
-        {
-            lock (_lock)
-            {
-                DisconnectClient();
-
-                if (_listener != null)
-                {
-                    try { _listener.Stop(); } catch { }
-                    _listener = null;
-                }
-
-                IsRunning = false;
-                Modding.Logger.Log("[TrainMod.TcpServer] Server stopped.");
-            }
+            if (_client == null) return;
+            try { _client.Close(); } catch { }
+            _client = null;
+            Modding.Logger.Log("[TrainMod.TcpServer] Client disconnected.");
         }
 
         public void Dispose()
         {
-            if (_isDisposed) return;
-            _isDisposed = true;
-            Stop();
+            Disconnect();
+            if (_listener != null)
+            {
+                try { _listener.Stop(); } catch { }
+                _listener = null;
+                Modding.Logger.Log("[TrainMod.TcpServer] Server stopped.");
+            }
         }
 
-        private static bool ReadExact(NetworkStream stream, byte[] buffer, int offset, int count)
+        private bool ReceiveExact(byte[] buffer, int count)
         {
-            int totalRead = 0;
-            while (totalRead < count)
+            int received = 0;
+            try
             {
-                int read = stream.Read(buffer, offset + totalRead, count - totalRead);
-                if (read <= 0) return false; // Stream closed
-                totalRead += read;
+                while (received < count)
+                {
+                    int read = _client.Receive(buffer, received, count - received, SocketFlags.None);
+                    if (read <= 0)
+                    {
+                        Disconnect();
+                        return false;
+                    }
+                    received += read;
+                }
+                return true;
             }
-            return true;
+            catch (Exception ex)
+            {
+                Modding.Logger.LogWarn($"[TrainMod.TcpServer] Receive failed: {ex.Message}");
+                Disconnect();
+                return false;
+            }
         }
     }
 }

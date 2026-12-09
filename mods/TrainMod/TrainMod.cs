@@ -4,20 +4,12 @@ using UnityEngine;
 
 namespace TrainMod
 {
-    public class TrainMod : Mod, ITogglableMod, ITelemetryConsumer
+    public class TrainMod : Mod, ITogglableMod
     {
         public static TrainMod Instance { get; private set; }
 
         private TcpServer _tcpServer;
-        private EpisodeFileHeader _lastHeader = new EpisodeFileHeader
-        {
-            Magic = EpisodeFileHeader.ExpectedMagic,
-            BossId = 0,
-            BossDifficulty = 0,
-            NailDamage = 21,
-            MaxHealth = 9,
-            Reserved = 0
-        };
+        private AgentSession _session;
 
         public TrainMod() : base("TrainMod") { }
 
@@ -28,16 +20,19 @@ namespace TrainMod
             Instance = this;
 
             Log("Initializing TrainMod...");
+            LogStructSizes();
             RenderingManager.Hook();
             InputInjector.Hook();
 
-            _tcpServer = new TcpServer(TcpServer.DefaultPort);
+            _tcpServer = new TcpServer(TcpServer.ResolvePort());
             _tcpServer.Start();
+            _session = new AgentSession(_tcpServer);
 
-            TelemetryProvider.RegisterConsumer(this);
+            TelemetryProvider.RegisterConsumer(_session);
             ModHooks.HeroUpdateHook += OnHeroUpdate;
 
-            Log($"TrainMod initialized. TCP server listening on 127.0.0.1:{TcpServer.DefaultPort}.");
+            Log($"TrainMod initialized. Agent protocol {Protocol.Version} on 127.0.0.1:{_tcpServer.Port} " +
+                $"(set with {TcpServer.PortArgument} or {TcpServer.PortEnvironmentVariable}).");
             Log("  [0]: Toggle Rendering (headless/ML speedup)");
             Log("  [9]: Toggle frame cap (fast-forward with rendering on)");
             Log("  [5]: Restart current boss encounter");
@@ -47,7 +42,7 @@ namespace TrainMod
         public void Unload()
         {
             ModHooks.HeroUpdateHook -= OnHeroUpdate;
-            TelemetryProvider.UnregisterConsumer(this);
+            TelemetryProvider.UnregisterConsumer(_session);
 
             InputInjector.Unhook();
             RenderingManager.Unhook();
@@ -57,6 +52,7 @@ namespace TrainMod
                 _tcpServer.Dispose();
                 _tcpServer = null;
             }
+            _session = null;
 
             Instance = null;
             Log("Unloaded TrainMod.");
@@ -64,6 +60,8 @@ namespace TrainMod
 
         private void OnHeroUpdate()
         {
+            _session?.Update();
+
             // Hotkey 0: Toggle rendering (headless / fast ML training)
             if (Input.GetKeyDown(KeyCode.Alpha0) || Input.GetKeyDown(KeyCode.Keypad0))
             {
@@ -95,75 +93,17 @@ namespace TrainMod
             // Hotkey 6: Status check
             if (Input.GetKeyDown(KeyCode.Alpha6) || Input.GetKeyDown(KeyCode.Keypad6))
             {
-                bool connected = _tcpServer != null && _tcpServer.IsClientConnected;
-                Log($"[TrainMod Status] TCP Server Running: {_tcpServer?.IsRunning}, Client Connected: {connected}, Input Injecting: {InputInjector.IsInjecting}");
+                Log($"[TrainMod Status] Port {_tcpServer?.Port}, listening: {_tcpServer?.IsRunning}, " +
+                    $"agent connected: {_session?.IsConnected}, agent owns the fight: {_session?.OwnsEpisode}, " +
+                    $"input injecting: {InputInjector.IsInjecting}, fixed clock: {GameClock.IsEnabled}");
             }
         }
 
-        // ITelemetryConsumer Implementation (Lockstep Frame Dispatch)
-
-        public void OnEpisodeStart(EpisodeFileHeader header)
+        /// <summary>The Python side asserts the same sizes (server/protocol.py).</summary>
+        private unsafe void LogStructSizes()
         {
-            _lastHeader = header;
-            if (_tcpServer != null && _tcpServer.IsClientConnected)
-            {
-                _tcpServer.SendEpisodeHeader(header);
-            }
-        }
-
-        public void OnFrame(in FrameDataHeader frame, EntityData[] entities, int entityCount)
-        {
-            if (_tcpServer == null || !_tcpServer.IsRunning) return;
-
-            // 1. If not connected, check if a Python client is attempting to connect
-            if (!_tcpServer.IsClientConnected)
-            {
-                if (!_tcpServer.TryAcceptClient(in _lastHeader))
-                {
-                    if (InputInjector.IsInjecting)
-                    {
-                        InputInjector.Reset();
-                    }
-                    return;
-                }
-            }
-
-            // 2. Lockstep exchange: Send telemetry frame to Python
-            if (!_tcpServer.SendFrame(in frame, entities, entityCount))
-            {
-                InputInjector.Reset();
-                return;
-            }
-
-            // 3. Receive action packet from Python (1000ms timeout)
-            if (_tcpServer.ReceiveAction(out uint stepId, out ActionButtons actions, out byte cmdFlags, timeoutMs: 1000))
-            {
-                // Process command flags
-                if ((cmdFlags & 0x01) != 0)
-                {
-                    Log($"[TrainMod] Reset encounter command received from agent at step {stepId}.");
-                    BossSceneHelper.ReloadBoss();
-                }
-
-                if ((cmdFlags & 0x02) != 0)
-                {
-                    bool isRendering = RenderingManager.ToggleRendering();
-                    Log($"[TrainMod] Rendering toggle command received from agent: {(isRendering ? "ON" : "OFF")}.");
-                }
-
-                // Inject action into HeroController and HeroActions for this tick
-                InputInjector.ApplyAction(actions);
-            }
-            else
-            {
-                // Timeout or client disconnected: release inputs immediately
-                InputInjector.Reset();
-            }
-        }
-
-        public void OnEpisodeEnd()
-        {
-            InputInjector.Reset();
+            Log($"Struct sizes: EpisodeFileHeader {sizeof(EpisodeFileHeader)}, FrameDataHeader {sizeof(FrameDataHeader)}, " +
+                $"EntityData {sizeof(EntityData)} (expected 40, 88, 40).");
         }
     }
 }
