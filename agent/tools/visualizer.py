@@ -50,8 +50,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from boss_states import get_fsm_state_name
-from protocol import (
+from game.boss_states import get_fsm_state_name
+from game.protocol import (
     ActionButtons,
     EntityData,
     EntityFlags,

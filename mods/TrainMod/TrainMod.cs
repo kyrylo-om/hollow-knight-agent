@@ -99,7 +99,7 @@ namespace TrainMod
             }
         }
 
-        /// <summary>The Python side asserts the same sizes (server/protocol.py).</summary>
+        /// <summary>The Python side asserts the same sizes (agent/game/protocol.py).</summary>
         private unsafe void LogStructSizes()
         {
             Log($"Struct sizes: EpisodeFileHeader {sizeof(EpisodeFileHeader)}, FrameDataHeader {sizeof(FrameDataHeader)}, " +

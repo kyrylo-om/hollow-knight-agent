@@ -1,5 +1,5 @@
 """
-Gymnasium environment over TrainMod's agent protocol (tcp_client.py).
+Gymnasium environment over TrainMod's agent protocol (game/client.py).
 
 Observations are raw frames (protocol.Frame), so that BC and RL agents turn them into features through the same
 Preprocessor that built the training data. An action is a list of per-tick button masks (ActionButtons), one tick
@@ -21,8 +21,8 @@ from collections.abc import Sequence
 import gymnasium as gym
 from gymnasium import spaces
 
-from protocol import EpisodeHeader, EpisodeStatus, Frame
-from tcp_client import DEFAULT_HOST, DEFAULT_PORT, TrainClient
+from game.client import DEFAULT_HOST, DEFAULT_PORT, TrainClient
+from game.protocol import EpisodeHeader, EpisodeStatus, Frame
 
 TERMINAL = (EpisodeStatus.KNIGHT_DIED, EpisodeStatus.BOSS_DEFEATED)
 

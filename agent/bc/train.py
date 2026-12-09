@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """
-Behavioral cloning on preprocessed recordings (train.npz / val.npz from preprocess.py).
+Behavioral cloning on preprocessed recordings (train.npz / val.npz from dataset/preprocess.py).
 
-Policy input: obs_knight, obs_boss and obs_fsm, concatenated. obs_critic_extra is never used.
-Policy output, with targets taken from label_held_frac (CastFocus is not used: no focus or spells):
-  - Jump, Attack, Dash: one yes/no each; yes = held for at least HOLD_THRESHOLD of the window
+The policy (bc/policy.py) is trained on targets taken from label_held_frac:
+  - Jump, Attack, Dash: yes = held for at least HOLD_THRESHOLD of the window
   - horizontal: none / left / right, vertical: none / up / down
 
-Usage:
-    python train_bc.py --data data/gruz_mother --out runs/bc_gruz_01
+Usage (from agent/):
+    python -m bc.train --data ../data/processed/gruz_mother --out ../runs/bc_gruz_01
 
 Writes policy.pt (weights and output layout), a copy of preprocessor.json and metrics.json to --out.
 """
@@ -22,18 +21,12 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from torch import nn
 from torch.nn import functional as F
 
-from protocol import ActionButtons
+from bc.policy import AXES, BUTTONS, POLICY_INPUTS, BCPolicy, policy_input
+from game.protocol import ActionButtons
 
-POLICY_INPUTS = ("obs_knight", "obs_boss", "obs_fsm")
 HOLD_THRESHOLD = 0.5  # Fraction of the decision window a button must be held to count as held
-BUTTONS = (ActionButtons.JUMP, ActionButtons.ATTACK, ActionButtons.DASH)
-AXES = {  # Classes: 0 = neither, 1 = first button, 2 = second button
-    "horizontal": (ActionButtons.LEFT, ActionButtons.RIGHT),
-    "vertical": (ActionButtons.UP, ActionButtons.DOWN),
-}
 
 
 def _col(flag: ActionButtons) -> int:
@@ -42,13 +35,8 @@ def _col(flag: ActionButtons) -> int:
 
 
 # =============================================================================
-# Inputs, targets and actions
+# Targets and loss
 # =============================================================================
-
-
-def policy_input(obs: dict[str, np.ndarray]) -> np.ndarray:
-    """Policy input from preprocessor arrays: (N, D) for a dataset, (D,) for one transform_frame result."""
-    return np.concatenate([obs[key] for key in POLICY_INPUTS], axis=-1).astype(np.float32)
 
 
 def make_targets(held_frac: np.ndarray) -> dict[str, np.ndarray]:
@@ -63,55 +51,11 @@ def make_targets(held_frac: np.ndarray) -> dict[str, np.ndarray]:
     return targets
 
 
-def to_action_held(outputs: dict[str, torch.Tensor]) -> np.ndarray:
-    """Policy outputs -> (N,) uint8 ActionButtons bitmasks of the most likely action (ActionPacket.action_held)."""
-    held = np.zeros(len(outputs["buttons"]), dtype=np.uint8)
-    pressed = (outputs["buttons"] > 0).cpu().numpy()  # logit > 0 <=> probability > 0.5
-    for i, button in enumerate(BUTTONS):
-        held[pressed[:, i]] |= int(button)
-    for axis, flags in AXES.items():
-        classes = outputs[axis].argmax(dim=-1).cpu().numpy()
-        for c, button in enumerate(flags, start=1):
-            held[classes == c] |= int(button)
-    return held
-
-
-# =============================================================================
-# Model
-# =============================================================================
-
-
-class BCPolicy(nn.Module):
-    def __init__(self, input_dim: int, hidden: list[int]):
-        super().__init__()
-        layers: list[nn.Module] = []
-        width = input_dim
-        for h in hidden:
-            layers += [nn.Linear(width, h), nn.ReLU()]
-            width = h
-        self.body = nn.Sequential(*layers)
-        self.buttons = nn.Linear(width, len(BUTTONS))
-        self.axes = nn.ModuleDict({axis: nn.Linear(width, 3) for axis in AXES})
-
-    def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
-        """Logits: buttons (N, 3), and (N, 3) per axis."""
-        z = self.body(x)
-        return {"buttons": self.buttons(z), **{axis: head(z) for axis, head in self.axes.items()}}
-
-
 def bc_loss(outputs: dict[str, torch.Tensor], targets: dict[str, torch.Tensor]) -> torch.Tensor:
     loss = F.binary_cross_entropy_with_logits(outputs["buttons"], targets["buttons"])
     for axis in AXES:
         loss = loss + F.cross_entropy(outputs[axis], targets[axis])
     return loss
-
-
-def load_policy(path) -> BCPolicy:
-    """Rebuilds a trained policy from policy.pt, in eval mode on the CPU."""
-    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
-    model = BCPolicy(checkpoint["input_dim"], checkpoint["hidden"])
-    model.load_state_dict(checkpoint["state_dict"])
-    return model.eval()
 
 
 # =============================================================================
@@ -194,7 +138,7 @@ def print_metrics(name: str, m: dict) -> None:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Train a behavioral cloning policy on preprocess.py output.")
+    parser = argparse.ArgumentParser(description="Train a behavioral cloning policy on dataset/preprocess.py output.")
     parser.add_argument("--data", type=Path, required=True, help="Folder with train.npz, val.npz, preprocessor.json")
     parser.add_argument("--out", type=Path, required=True, help="Output folder")
     parser.add_argument("--epochs", type=int, default=100)

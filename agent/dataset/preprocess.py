@@ -5,9 +5,9 @@ Preprocessor for RecordMod episode recordings (behavioral cloning).
 Turns episode files into model-ready numpy arrays, and transforms single live frames
 at inference time through the same feature code, using the saved vocabulary and scaler.
 
-Usage:
-    python preprocess.py recordings/*.bin --out data/gruz_mother
-    python preprocess.py recordings/ --out data/gruz_mother   # a directory works too
+Usage (from agent/):
+    python -m dataset.preprocess ../data/recordings/*.bin --out ../data/processed/gruz_mother
+    python -m dataset.preprocess ../data/recordings/ --out ../data/processed/gruz_mother   # a directory works too
 """
 
 from __future__ import annotations
@@ -20,8 +20,8 @@ from pathlib import Path
 
 import numpy as np
 
-from boss_states import fsm_mirror_permutation, fsm_one_hot, fsm_state_names
-from protocol import (
+from game.boss_states import fsm_mirror_permutation, fsm_one_hot, fsm_state_names
+from game.protocol import (
     EXPECTED_MAGIC,
     ActionButtons,
     EpisodeHeader,

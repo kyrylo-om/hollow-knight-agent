@@ -2,14 +2,14 @@
 """
 Test Agent for Hollow Knight TrainMod.
 Computes test actions (10 ticks Left, 10 Pause, 10 Right, 10 Pause, + 3s Jump)
-and drives the agent loop using TrainClient from tcp_client.py.
+and drives the agent loop using TrainClient from game/client.py.
 """
 
 from __future__ import annotations
 
 import sys
-from protocol import ActionButtons
-from tcp_client import TrainClient
+from game.client import TrainClient
+from game.protocol import ActionButtons
 
 
 def compute_action(tick: int) -> tuple[ActionButtons, str]:

@@ -59,8 +59,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from boss_states import fsm_state_names
-from preprocess import (
+from dataset.preprocess import (
     BOSS_FEATURES,
     CRITIC_EXTRA_FEATURES,
     FEATURES,
@@ -68,7 +67,8 @@ from preprocess import (
     PreprocessConfig,
     Preprocessor,
 )
-from protocol import ActionButtons, EpisodeStatus
+from game.boss_states import fsm_state_names
+from game.protocol import ActionButtons, EpisodeStatus
 
 # Friendly boss names mapping
 BOSS_NAMES = {

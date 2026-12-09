@@ -149,7 +149,7 @@ assert ENTITY_STRUCT.size == 40
 
 
 # Agent protocol (must match mods/TrainMod/Messages.cs). Every message is an envelope
-# [u8 type][u32 payload length] followed by the payload. Message table: server/README.md.
+# [u8 type][u32 payload length] followed by the payload. Message table: agent/README.md.
 
 PROTOCOL_VERSION = 1
 

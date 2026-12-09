@@ -452,9 +452,8 @@ References/
 CLAUDE.md
 
 Directory.Build.props
-/server/venv/
+/agent/.venv/
 *.bin
-Recordings/
 
-server/data/
-server/runs/
+/data/
+/runs/

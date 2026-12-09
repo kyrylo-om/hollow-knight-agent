@@ -1,4 +1,4 @@
-# server
+# agent
 
 Python tools for RecordMod recordings (inspect them, turn them into training arrays, train a behavioral cloning (BC) policy) and for playing against the game live through TrainMod.
 
@@ -7,23 +7,42 @@ Python tools for RecordMod recordings (inspect them, turn them into training arr
 Python 3.10+.
 
 ```
-cd server
+cd agent
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+All commands below run from `agent/` with `python -m`, so that `game`, `dataset`, `bc` and `tools` import each other. Running a file by path (`python bc/train.py`) fails on those imports.
+
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `agent/game/` | Talking to the game: binary format, boss FSM states, TCP client, gymnasium environment |
+| `agent/dataset/` | Recordings → training arrays; recording inspection |
+| `agent/bc/` | Behavioral cloning: policy, training, live play |
+| `agent/tools/` | Visualizers and debugging probes |
+| `data/recordings/` | Raw `.bin` recordings (the only data that can't be regenerated) |
+| `data/processed/<name>/` | `dataset.preprocess` output |
+| `runs/<name>/` | `bc.train` output |
+
+`data/` and `runs/` are at the repository root and are not tracked by git.
+
 ## Recordings
 
-RecordMod writes one `.bin` file per fight to `Recordings/` in the game's save-data folder. On Linux that is `~/.config/unity3d/Team Cherry/Hollow Knight/Recordings`. RecordMod logs the exact path when it starts.
+RecordMod writes one `.bin` file per fight to `Recordings/` in the game's save-data folder. On Linux that is `~/.config/unity3d/Team Cherry/Hollow Knight/Recordings`. RecordMod logs the exact path when it starts. Copy them to `data/recordings/`.
 
 Python only reads files of the format version it was written for (`HKDATA04`). Files of any other version are rejected.
 
 ## Inspect a recording
 
 ```
-python inspect_data.py episode.bin              # summary + first frame
-python inspect_data.py episode.bin --frame 150  # one frame
-python inspect_data.py episode.bin --tail 5     # last 5 frames (--last = last one)
-python visualizer_qt.py episode.bin             # GUI: arena view and timeline
+python -m dataset.inspect episode.bin              # summary + first frame
+python -m dataset.inspect episode.bin --frame 150  # one frame
+python -m dataset.inspect episode.bin --tail 5     # last 5 frames (--last = last one)
+python -m tools.visualizer episode.bin             # GUI: arena view and timeline
+python -m tools.visualizer_preprocessed episode.bin  # GUI: what the preprocessor makes of it (.npz works too)
 ```
 
 In the visualizer, use ←/→ to step one frame, Shift+←/→ to step 10, Home/End to go to the first or last frame, Space to play or pause, and the mouse wheel to zoom.
@@ -31,7 +50,7 @@ In the visualizer, use ←/→ to step one frame, Shift+←/→ to step 10, Home
 ## Build training data
 
 ```
-python preprocess.py <recordings>/*.bin --out data/gruz_mother
+python -m dataset.preprocess ../data/recordings/*.bin --out ../data/processed/gruz_mother
 ```
 
 All files must be of the same boss. By default only won fights are kept. The split into train and val is by fight, never by frame.
@@ -41,14 +60,14 @@ All files must be of the same boss. By default only won fights are kept. The spl
 | `train.npz`, `val.npz` | One row per decision step (every 4 ticks): inputs (`obs_knight`, `obs_boss`, `obs_fsm`), critic-only inputs (`obs_critic_extra`), labels (`label_held_frac`, `label_pressed`), plus hit/HP/episode arrays. Load with `np.load`. |
 | `preprocessor.json` | Scaler, feature names and config. Live play needs it to process frames the same way. |
 
-The `.npz` files can be rebuilt at any time; the `.bin` recordings are the only data that can't be regenerated. Settings such as decision interval, mirroring and validation fraction live in `PreprocessConfig` in `preprocess.py`.
+The `.npz` files can be rebuilt at any time; the `.bin` recordings are the only data that can't be regenerated. Settings such as decision interval, mirroring and validation fraction live in `PreprocessConfig` in `dataset/preprocess.py`.
 
-Mirroring flips every training fight horizontally to double the data. It needs the boss's left/right FSM state pairs in `MIRROR_STATE_PAIRS` in `boss_states.py`. Only Gruz Mother has them so far.
+Mirroring flips every training fight horizontally to double the data. It needs the boss's left/right FSM state pairs in `MIRROR_STATE_PAIRS` in `game/boss_states.py`. Only Gruz Mother has them so far.
 
 ## Train a BC policy
 
 ```
-python train_bc.py --data data/gruz_mother --out runs/bc_gruz_01
+python -m bc.train --data ../data/processed/gruz_mother --out ../runs/bc_gruz_01
 ```
 
 The options are `--epochs` (100), `--batch-size` (256), `--lr` (3e-4), `--hidden` (256 256) and `--seed` (0). It uses the GPU when one is available.
@@ -67,11 +86,11 @@ To use a trained policy:
 
 ```python
 import torch
-from preprocess import Preprocessor
-from train_bc import load_policy, policy_input, to_action_held
+from bc.policy import load_policy, policy_input, to_action_held
+from dataset.preprocess import Preprocessor
 
-pre = Preprocessor.load("runs/bc_gruz_01/preprocessor.json")
-policy = load_policy("runs/bc_gruz_01/policy.pt")
+pre = Preprocessor.load("../runs/bc_gruz_01/preprocessor.json")
+policy = load_policy("../runs/bc_gruz_01/policy.pt")
 pre.start_episode(header, first_frame)            # once per fight
 x = policy_input(pre.transform_frame(frame))      # every decision step
 held = to_action_held(policy(torch.from_numpy(x)[None]))[0]  # ActionButtons bitmask
@@ -82,17 +101,17 @@ held = to_action_held(policy(torch.from_numpy(x)[None]))[0]  # ActionButtons bit
 TrainMod listens on 127.0.0.1:11451. Give each game instance its own port with `--hk-port N` on the game's command line or the `HK_AGENT_PORT` environment variable. Keep CoreMod's "Fixed clock" on (the default): the game then waits for the agent without losing game time.
 
 ```
-python run_bc.py --run runs/bc_gruz_01 --episodes 20            # most likely actions
-python run_bc.py --run runs/bc_gruz_01 --episodes 20 --sample   # sampled actions
+python -m bc.run --run ../runs/bc_gruz_01 --episodes 20            # most likely actions
+python -m bc.run --run ../runs/bc_gruz_01 --episodes 20 --sample   # sampled actions
 ```
 
 It enters the policy's boss (`--boss`, `--difficulty` to change), plays `--episodes` fights back to back (cut off after `--max-seconds`, 300) and prints the win rate, damage taken and fight length. Attack and dash are pressed for the first 2 ticks of each 4-tick step and released after, so a policy that keeps choosing attack swings every step.
 
-For other agents, `hk_env.HollowKnightEnv` is a gymnasium environment:
+For other agents, `game.env.HollowKnightEnv` is a gymnasium environment:
 
 ```python
-from hk_env import HollowKnightEnv
-from protocol import ActionButtons
+from game.env import HollowKnightEnv
+from game.protocol import ActionButtons
 
 env = HollowKnightEnv(boss_id=4)                 # 4 = False Knight; None waits for a fight entered by hand
 frames, info = env.reset()                       # [first frame], {"header", "episode"}
@@ -103,7 +122,7 @@ An action is one button mask per tick, and the step returns the frames of those 
 
 ### Protocol
 
-Every message is `[u8 type][u32 payload length][payload]`, little-endian. The game side is `mods/TrainMod/AgentSession.cs`, the client `tcp_client.py`.
+Every message is `[u8 type][u32 payload length][payload]`, little-endian. The game side is `mods/TrainMod/AgentSession.cs`, the client `game/client.py`.
 
 | Type | Direction | Payload |
 |---|---|---|
@@ -126,11 +145,16 @@ Every message is `[u8 type][u32 payload length][payload]`, little-endian. The ga
 
 | File | Purpose |
 |---|---|
-| `protocol.py` | Binary format (must match `mods/CoreMod/Telemetry.cs`), file reader, agent protocol messages (must match `mods/TrainMod/Messages.cs`) |
-| `boss_states.py` | Boss FSM state names (must match `mods/CoreMod/BossFsms.cs`) and mirror pairs |
-| `preprocess.py` | Recordings → training arrays; live frame transform |
-| `train_bc.py` | BC training and policy loading |
-| `tcp_client.py` | Client for TrainMod's agent protocol |
-| `hk_env.py` | Gymnasium environment over the client |
-| `run_bc.py` | Plays a BC policy against the game and reports the win rate |
-| `inspect_data.py`, `visualizer_qt.py` | Recording inspection |
+| `game/protocol.py` | Binary format (must match `mods/CoreMod/Telemetry.cs`), file reader, agent protocol messages (must match `mods/TrainMod/Messages.cs`) |
+| `game/boss_states.py` | Boss FSM state names (must match `mods/CoreMod/BossFsms.cs`) and mirror pairs |
+| `game/client.py` | Client for TrainMod's agent protocol |
+| `game/env.py` | Gymnasium environment over the client |
+| `dataset/preprocess.py` | Recordings → training arrays; live frame transform |
+| `dataset/inspect.py` | Recording inspection on the command line |
+| `bc/policy.py` | BC policy model, its input/output layout, and loading a trained one |
+| `bc/train.py` | BC training |
+| `bc/run.py` | Plays a BC policy against the game and reports the win rate |
+| `tools/visualizer.py` | Recording GUI: arena view and timeline |
+| `tools/visualizer_preprocessed.py` | GUI for preprocessed data |
+| `tools/test_agent.py` | Scripted button sequence over the agent protocol |
+| `tools/clock_probe.py` | Measures TrainMod's game speed and whether injected buttons work |

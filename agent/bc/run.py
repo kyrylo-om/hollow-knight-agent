@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-Plays a trained BC policy (train_bc.py output) against the game through TrainMod and reports how it does.
+Plays a trained BC policy (bc/train.py output) against the game through TrainMod and reports how it does.
 
 Every K ticks (the preprocessor's decision interval) the policy picks the buttons for the next K ticks.
 Attack and dash act on a new press, so they are pressed for the first PRESS_TICKS ticks and released after;
 a policy that keeps choosing attack then swings every step instead of once. Movement and jump are held all K ticks.
 
-Usage:
-    python run_bc.py --run runs/false_knight1 --episodes 20
-    python run_bc.py --run runs/false_knight1 --episodes 20 --sample    # sample buttons instead of the most likely
+Usage (from agent/):
+    python -m bc.run --run ../runs/false_knight1 --episodes 20
+    python -m bc.run --run ../runs/false_knight1 --episodes 20 --sample    # sample buttons instead of the most likely
 """
 
 from __future__ import annotations
@@ -20,11 +20,11 @@ from pathlib import Path
 
 import torch
 
-from hk_env import HollowKnightEnv
-from preprocess import Preprocessor
-from protocol import BOSS_NAMES, FRAME_DT, ActionButtons, EpisodeStatus
-from tcp_client import DEFAULT_HOST, DEFAULT_PORT
-from train_bc import AXES, BUTTONS, load_policy, policy_input, to_action_held
+from bc.policy import AXES, BUTTONS, load_policy, policy_input, to_action_held
+from dataset.preprocess import Preprocessor
+from game.client import DEFAULT_HOST, DEFAULT_PORT
+from game.env import HollowKnightEnv
+from game.protocol import BOSS_NAMES, FRAME_DT, ActionButtons, EpisodeStatus
 
 PRESS_TICKS = 2  # Ticks attack and dash stay pressed at the start of a step
 PULSED = ActionButtons.ATTACK | ActionButtons.DASH
@@ -105,7 +105,7 @@ def print_summary(results: list[Result]) -> None:
 
 def main():
     parser = argparse.ArgumentParser(description="Play a BC policy against the game and report the win rate.")
-    parser.add_argument("--run", type=Path, required=True, help="train_bc.py output folder (policy.pt, preprocessor.json)")
+    parser.add_argument("--run", type=Path, required=True, help="bc/train.py output folder (policy.pt, preprocessor.json)")
     parser.add_argument("--episodes", type=int, default=20)
     parser.add_argument("--boss", type=int, default=None, help="Boss id (default: the preprocessor's boss)")
     parser.add_argument("--difficulty", type=int, default=0, help="0 Attuned, 1 Ascended, 2 Radiant")

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace TrainMod
 {
     /// <summary>
-    /// One agent connection: handshake, fights, steps and resets (protocol: server/README.md).
+    /// One agent connection: handshake, fights, steps and resets (protocol: agent/README.md).
     ///
     /// Outside a fight the game runs normally and <see cref="Update"/> polls the socket every frame without blocking.
     /// A fight that starts while an agent is connected belongs to the agent: the game sends EpisodeStart and the

@@ -2,17 +2,17 @@
 """
 CLI Data Inspector for Hollow Knight Binary Telemetry Recordings (.bin).
 
-Usage:
-    python inspect_data.py path/to/episode.bin
-    python inspect_data.py path/to/episode.bin --frame 150
-    python inspect_data.py path/to/episode.bin --last
+Usage (from agent/):
+    python -m dataset.inspect path/to/episode.bin
+    python -m dataset.inspect path/to/episode.bin --frame 150
+    python -m dataset.inspect path/to/episode.bin --last
 """
 
 import argparse
 import os
 import sys
 
-from protocol import (
+from game.protocol import (
     FRAME_DT,
     EntityFlags,
     EpisodeHeader,

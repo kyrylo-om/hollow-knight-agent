@@ -1,5 +1,5 @@
 """
-Client for TrainMod's agent protocol (message table: README.md, game side: mods/TrainMod/AgentSession.cs).
+Client for TrainMod's agent protocol (message table: agent/README.md, game side: mods/TrainMod/AgentSession.cs).
 
     client = TrainClient(port=11451)
     client.connect()                                   # retries until the game listens, then handshakes
@@ -18,7 +18,7 @@ import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from protocol import (
+from game.protocol import (
     ENVELOPE_STRUCT,
     EPISODE_END_STRUCT,
     EPISODE_START_STRUCT,

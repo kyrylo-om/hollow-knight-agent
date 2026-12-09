@@ -5,7 +5,7 @@ using CoreMod;
 namespace TrainMod
 {
     /// <summary>
-    /// Agent protocol (must match server/protocol.py). Every message is an envelope
+    /// Agent protocol (must match agent/game/protocol.py). Every message is an envelope
     /// [u8 type][u32 payload length] followed by the payload; everything is little-endian.
     /// </summary>
     public static class Protocol
