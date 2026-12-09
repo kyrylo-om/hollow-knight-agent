@@ -1603,6 +1603,22 @@ MIRROR_STATE_PAIRS: dict[int, list[tuple[str, str]]] = {
         ("Go Left", "Go Right"),
         ("Turn Left", "Turn Right"),
     ],
+    4: [  # False Knight
+        ("Turn L", "Turn R"),
+        ("Random Left", "Random Right"),
+        ("JA Left", "JA Right"),
+        ("S Left", "S Right"),
+        ("Stun Turn L", "Stun Turn R"),
+        ("Random L", "Random R"),
+        ("Raycast L", "Raycast R"),
+    ],
+    26: [  # Soul Master
+        ("HS Left", "HS Right"),
+        ("HS Ret Left", "Hs Ret Right"),
+        ("Charge Left", "Charge Right"),
+        ("Stun L", "Stun R"),
+        ("Stun Hit L", "Stun Hit R"),
+    ],
 }
 
 
