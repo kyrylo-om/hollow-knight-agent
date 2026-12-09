@@ -39,6 +39,7 @@ namespace TrainMod
 
             Log($"TrainMod initialized. TCP server listening on 127.0.0.1:{TcpServer.DefaultPort}.");
             Log("  [0]: Toggle Rendering (headless/ML speedup)");
+            Log("  [9]: Toggle frame cap (fast-forward with rendering on)");
             Log("  [5]: Restart current boss encounter");
             Log("  [6]: Log TCP connection status");
         }
@@ -68,6 +69,20 @@ namespace TrainMod
             {
                 bool isRendering = RenderingManager.ToggleRendering();
                 Log($"Toggled rendering: {(isRendering ? "ON" : "OFF (Headless / ML Speedup)")}");
+            }
+
+            // Hotkey 9: Toggle the frame cap without touching rendering
+            if (Input.GetKeyDown(KeyCode.Alpha9) || Input.GetKeyDown(KeyCode.Keypad9))
+            {
+                if (!GameClock.IsEnabled)
+                {
+                    Log("[Hotkey 9] Fixed clock is off (CoreMod menu): without it the frame cap doesn't change the game's speed.");
+                }
+                else
+                {
+                    GameClock.FrameCapped = !GameClock.FrameCapped;
+                    Log($"[Hotkey 9] Frame cap {(GameClock.FrameCapped ? $"ON: {GameClock.RealTimeFrameRate} fps (real time)" : "OFF: as fast as the game can render")}");
+                }
             }
 
             // Hotkey 5: Restart boss encounter

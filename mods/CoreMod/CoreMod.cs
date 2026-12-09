@@ -33,6 +33,19 @@ namespace CoreMod
                 Saver = i => Settings.Logging = i == 1,
                 Loader = () => Settings.Logging ? 1 : 0
             });
+            entries.Add(new IMenuMod.MenuEntry
+            {
+                Name = "Fixed clock",
+                Description = "One physics tick per frame, capped at 50 frames per second",
+                Values = new[] { "Off", "On" },
+                Saver = i =>
+                {
+                    Settings.FixedClock = i == 1;
+                    if (Settings.FixedClock) GameClock.Enable();
+                    else GameClock.Disable();
+                },
+                Loader = () => Settings.FixedClock ? 1 : 0
+            });
             return entries;
         }
 
@@ -40,6 +53,7 @@ namespace CoreMod
         {
             ModHooks.HeroUpdateHook += OnHeroUpdate;
             On.HeroController.FixedUpdate += OnHeroFixedUpdate;
+            if (Settings.FixedClock) GameClock.Enable();
         }
 
         public void Unload()
@@ -47,16 +61,19 @@ namespace CoreMod
             ModHooks.HeroUpdateHook -= OnHeroUpdate;
             On.HeroController.FixedUpdate -= OnHeroFixedUpdate;
             TelemetryCollector.Stop();
+            GameClock.Disable();
         }
 
         private void OnHeroFixedUpdate(On.HeroController.orig_FixedUpdate orig, HeroController self)
         {
             orig(self);
+            GameClock.OnFixedUpdate();
             TelemetryCollector.Tick();
         }
 
         private void OnHeroUpdate()
         {
+            GameClock.OnUpdate();
             TelemetryCollector.PollInputs();
 
             if (Input.GetKeyDown(KeyCode.Alpha5) || Input.GetKeyDown(KeyCode.Keypad5))
