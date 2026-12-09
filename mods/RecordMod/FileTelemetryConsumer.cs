@@ -38,8 +38,8 @@ namespace RecordMod
 
         public FileTelemetryConsumer()
         {
-            string modDir = Path.GetDirectoryName(typeof(RecordMod).Assembly.Location);
-            OutputDirectory = Path.Combine(modDir ?? ".", "Recordings");
+            // Outside the mod folder: a Debug build deletes and recreates Mods/RecordMod
+            OutputDirectory = Path.Combine(UnityEngine.Application.persistentDataPath, "Recordings");
             Directory.CreateDirectory(OutputDirectory);
         }
 

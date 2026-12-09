@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from boss_states import fsm_one_hot, fsm_state_names
+from boss_states import fsm_mirror_permutation, fsm_one_hot, fsm_state_names
 from protocol import (
     EXPECTED_MAGIC,
     ActionButtons,
@@ -165,7 +165,7 @@ def _observe(
         _bit(kf, KnightFlags.CAN_DASH),
         _bit(kf, KnightFlags.CAN_DOUBLE_JUMP),
         _bit(kf, KnightFlags.IS_RECOILING),
-        (knight_right & (dx >= 0)) | (~knight_right & (dx <= 0)),
+        np.where(knight_right, dx >= 0, dx <= 0),
     ]
     boss = [
         dx,
@@ -176,7 +176,7 @@ def _observe(
         cols["boss_vy"],
         np.minimum(cols["fsm_state_time"], fsm_time_clip),
         _bit(ff, FrameFlags.BOSS_INVULNERABLE),
-        (boss_right & (dx <= 0)) | (~boss_right & (dx >= 0)),
+        np.where(boss_right, dx <= 0, dx >= 0),
     ]
     critic_extra = [
         cols["knight_hp"] / header.max_health,
@@ -190,7 +190,7 @@ def _observe(
     }
 
 
-def _mirror(steps: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+def _mirror(steps: dict[str, np.ndarray], boss_id: int) -> dict[str, np.ndarray]:
     """Horizontally mirrored copy of unscaled step arrays (episode_id is left to the caller)."""
     mirrored = dict(steps)
 
@@ -203,6 +203,8 @@ def _mirror(steps: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     boss = steps["obs_boss"].copy()
     boss[:, [_BOSS["dx"], _BOSS["boss_vx"]]] *= -1
     mirrored["obs_boss"] = boss
+
+    mirrored["obs_fsm"] = steps["obs_fsm"][:, fsm_mirror_permutation(boss_id)]
 
     for key in ("label_pressed", "label_held_frac"):
         labels = steps[key].copy()
@@ -286,12 +288,10 @@ class Preprocessor:
 
         # 4. Mirror-augment train
         if cfg.mirror_augment:
-            mirrored = []
-            for part in train_parts:
-                m = _mirror(part)
-                m["episode_id"] = part["episode_id"] + len(episodes)
-                mirrored.append(m)
-            train_parts += mirrored
+            train_parts += [
+                {**_mirror(part, self.boss_id), "episode_id": part["episode_id"] + len(episodes)}
+                for part in train_parts
+            ]
 
         train, val = _concat(train_parts), _concat(val_parts)
 
