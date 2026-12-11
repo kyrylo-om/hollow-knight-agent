@@ -1,6 +1,6 @@
 # agent
 
-Python tools for RecordMod recordings (inspect them, turn them into training arrays, train a behavioral cloning (BC) policy) and for playing against the game live through TrainMod.
+Python side of the project: inspect RecordMod recordings and turn them into training arrays, train a policy (behavioral cloning (BC) now, PPO fine-tuning later), and play it against the game live through TrainMod.
 
 ## Setup
 
@@ -13,7 +13,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-All commands below run from `agent/` with `python -m`, so that `game`, `dataset`, `bc` and `tools` import each other. Running a file by path (`python bc/train.py`) fails on those imports.
+All commands below run from `agent/` with `python -m`, so that `game`, `dataset`, `policy`, `bc` and `tools` import each other. Running a file by path (`python bc/train.py`) fails on those imports.
 
 ## Layout
 
@@ -21,11 +21,13 @@ All commands below run from `agent/` with `python -m`, so that `game`, `dataset`
 |---|---|
 | `agent/game/` | Talking to the game: binary format, boss FSM states, TCP client, gymnasium environment |
 | `agent/dataset/` | Recordings → training arrays; recording inspection |
-| `agent/bc/` | Behavioral cloning: policy, training, live play |
+| `agent/policy/` | The policy, whichever stage trains it: network, action layout, run folders, `Actor` |
+| `agent/bc/` | Behavioral cloning training |
+| `agent/run.py` | Plays any trained policy against the game |
 | `agent/tools/` | Visualizers and debugging probes |
 | `data/recordings/` | Raw `.bin` recordings (the only data that can't be regenerated) |
 | `data/processed/<name>/` | `dataset.preprocess` output |
-| `runs/<name>/` | `bc.train` output |
+| `runs/<name>/` | Run folders: `bc.train` output (later also PPO's) |
 
 `data/` and `runs/` are at the repository root and are not tracked by git.
 
@@ -72,9 +74,11 @@ python -m bc.train --data ../data/processed/gruz_mother --out ../runs/bc_gruz_01
 
 The options are `--epochs` (100), `--batch-size` (256), `--lr` (3e-4), `--hidden` (256 256) and `--seed` (0). It uses the GPU when one is available.
 
+It writes a run folder (see [Policies and run folders](#policies-and-run-folders)):
+
 | Output | Contents |
 |---|---|
-| `policy.pt` | Weights of the epoch with the lowest validation loss (the last epoch if `val.npz` is empty). |
+| `policy.pt` | Weights of the epoch with the lowest validation loss (the last epoch if `val.npz` is empty), and the network's size. |
 | `preprocessor.json` | Copy of the one used for the data. Keep it with `policy.pt`. |
 | `metrics.json` | Losses per epoch; per-button and per-axis metrics against a "most common choice" baseline. |
 
@@ -82,18 +86,27 @@ Labels describe the K ticks after the observed frame (frames t+1..t+K): frame t'
 
 The policy outputs Jump, Attack and Dash as separate yes/no predictions. Horizontal movement is one of none/left/right, and vertical one of none/up/down. A button counts as held when it was held for at least half of the 4-tick window. CastFocus is not used.
 
-To use a trained policy:
+## Policies and run folders
+
+There is one policy network (`policy/model.py`). BC trains it from demonstrations, and PPO will fine-tune the same network, so everything except training is shared:
+
+| File | Shared part |
+|---|---|
+| `policy/model.py` | The network and its input (`obs_knight`, `obs_boss`, `obs_fsm`; `obs_critic_extra` is for the critic only) |
+| `policy/actions.py` | Output layout, greedy and sampled decoding, and the button timing per step |
+| `policy/checkpoint.py` | Run folders: `save_policy`, `load_policy`, `load_preprocessor` |
+| `policy/actor.py` | `Actor`: turns a fight's frames into per-tick button masks |
+
+A run folder holds `policy.pt` and `preprocessor.json`. A training stage may add its own files next to them (PPO's critic and optimizer state); readers of the policy ignore them. A stage that continues from another run, as PPO will from BC, copies that run's `preprocessor.json` unchanged: refitting the scaler would shift every input the policy learned on.
+
+Every loop that plays fights goes through `Actor`, so evaluation and training use the same features, decision interval and button timing:
 
 ```python
-import torch
-from bc.policy import load_policy, policy_input, to_action_held
-from dataset.preprocess import Preprocessor
+from policy.actor import Actor
 
-pre = Preprocessor.load("../runs/bc_gruz_01/preprocessor.json")
-policy = load_policy("../runs/bc_gruz_01/policy.pt")
-pre.start_episode(header, first_frame)            # once per fight
-x = policy_input(pre.transform_frame(frame))      # every decision step
-held = to_action_held(policy(torch.from_numpy(x)[None]))[0]  # ActionButtons bitmask
+actor = Actor.load("../runs/bc_gruz_01")         # sample=True draws buttons from the probabilities
+actor.start_episode(header, first_frame)         # once per fight
+masks = actor.act(frames)                        # every step: frames since the last decision -> K button masks
 ```
 
 ## Play against the game
@@ -101,11 +114,11 @@ held = to_action_held(policy(torch.from_numpy(x)[None]))[0]  # ActionButtons bit
 TrainMod listens on 127.0.0.1:11451. Give each game instance its own port with `--hk-port N` on the game's command line or the `HK_AGENT_PORT` environment variable. Keep CoreMod's "Fixed clock" on (the default): the game then waits for the agent without losing game time.
 
 ```
-python -m bc.run --run ../runs/bc_gruz_01 --episodes 20            # most likely actions
-python -m bc.run --run ../runs/bc_gruz_01 --episodes 20 --sample   # sampled actions
+python -m run --run ../runs/bc_gruz_01 --episodes 20            # most likely actions
+python -m run --run ../runs/bc_gruz_01 --episodes 20 --sample   # sampled actions
 ```
 
-It enters the policy's boss (`--boss`, `--difficulty` to change), plays `--episodes` fights back to back (cut off after `--max-seconds`, 300) and prints the win rate, damage taken and fight length. Attack and dash are pressed for the first 2 ticks of each 4-tick step and released after, so a policy that keeps choosing attack swings every step.
+It works on any run folder, whichever stage trained it. It enters the policy's boss (`--boss`, `--difficulty` to change), plays `--episodes` fights back to back (cut off after `--max-seconds`, 300) and prints the win rate, damage taken and fight length. Attack and dash are pressed for the first 2 ticks of each 4-tick step and released after, so a policy that keeps choosing attack swings every step.
 
 For other agents, `game.env.HollowKnightEnv` is a gymnasium environment:
 
@@ -151,9 +164,12 @@ Every message is `[u8 type][u32 payload length][payload]`, little-endian. The ga
 | `game/env.py` | Gymnasium environment over the client |
 | `dataset/preprocess.py` | Recordings → training arrays; live frame transform |
 | `dataset/inspect.py` | Recording inspection on the command line |
-| `bc/policy.py` | BC policy model, its input/output layout, and loading a trained one |
+| `policy/model.py` | Policy network and its input |
+| `policy/actions.py` | Policy output layout, decoding, per-tick button masks |
+| `policy/checkpoint.py` | Run folders: saving and loading a policy |
+| `policy/actor.py` | Plays a policy: frames in, button masks out |
 | `bc/train.py` | BC training |
-| `bc/run.py` | Plays a BC policy against the game and reports the win rate |
+| `run.py` | Plays any trained policy against the game and reports the win rate |
 | `tools/visualizer.py` | Recording GUI: arena view and timeline |
 | `tools/visualizer_preprocessed.py` | GUI for preprocessed data |
 | `tools/test_agent.py` | Scripted button sequence over the agent protocol |

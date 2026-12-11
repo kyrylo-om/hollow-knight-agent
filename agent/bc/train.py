@@ -2,29 +2,30 @@
 """
 Behavioral cloning on preprocessed recordings (train.npz / val.npz from dataset/preprocess.py).
 
-The policy (bc/policy.py) is trained on targets taken from label_held_frac:
+The policy (policy/model.py) is trained on targets taken from label_held_frac:
   - Jump, Attack, Dash: yes = held for at least HOLD_THRESHOLD of the window
   - horizontal: none / left / right, vertical: none / up / down
 
 Usage (from agent/):
     python -m bc.train --data ../data/processed/gruz_mother --out ../runs/bc_gruz_01
 
-Writes policy.pt (weights and output layout), a copy of preprocessor.json and metrics.json to --out.
+Writes a run folder (policy/checkpoint.py: policy.pt and a copy of preprocessor.json) plus metrics.json to --out.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import shutil
 from pathlib import Path
 
 import numpy as np
 import torch
 from torch.nn import functional as F
 
-from bc.policy import AXES, BUTTONS, POLICY_INPUTS, BCPolicy, policy_input
 from game.protocol import ActionButtons
+from policy.actions import AXES, BUTTONS
+from policy.checkpoint import POLICY_FILE, PREPROCESSOR_FILE, save_policy
+from policy.model import Policy, policy_input
 
 HOLD_THRESHOLD = 0.5  # Fraction of the decision window a button must be held to count as held
 
@@ -78,7 +79,7 @@ def _ratio(num: float, den: float) -> float | None:
 
 
 @torch.no_grad()
-def evaluate(model: BCPolicy, x: torch.Tensor, targets: dict[str, torch.Tensor]) -> dict:
+def evaluate(model: Policy, x: torch.Tensor, targets: dict[str, torch.Tensor]) -> dict:
     """Loss, per-button precision/recall/accuracy and per-axis accuracy against the majority-class baseline."""
     model.eval()
     outputs = model(x)
@@ -158,7 +159,7 @@ def main():
         print("val.npz is empty: keeping the last epoch instead of the best validation epoch")
     x_train, y_train = train
 
-    model = BCPolicy(x_train.shape[1], args.hidden).to(device)
+    model = Policy(x_train.shape[1], args.hidden).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
     generator = torch.Generator(device="cpu").manual_seed(args.seed)
 
@@ -199,23 +200,10 @@ def main():
     if val is not None:
         print_metrics("val", metrics["val"])
 
-    args.out.mkdir(parents=True, exist_ok=True)
-    torch.save(
-        {
-            "state_dict": {key: value.cpu() for key, value in best_state.items()},
-            "input_dim": x_train.shape[1],
-            "hidden": args.hidden,
-            "inputs": list(POLICY_INPUTS),
-            "buttons": [b.name for b in BUTTONS],
-            "axes": {axis: ["NONE", first.name, second.name] for axis, (first, second) in AXES.items()},
-            "hold_threshold": HOLD_THRESHOLD,
-        },
-        args.out / "policy.pt",
-    )
-    shutil.copy(args.data / "preprocessor.json", args.out / "preprocessor.json")
+    save_policy(args.out, model, args.data / PREPROCESSOR_FILE, hold_threshold=HOLD_THRESHOLD)
     run_args = {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}
     (args.out / "metrics.json").write_text(json.dumps({"args": run_args, **metrics, "history": history}, indent=2))
-    print(f"\nSaved policy.pt, preprocessor.json and metrics.json -> {args.out}")
+    print(f"\nSaved {POLICY_FILE}, {PREPROCESSOR_FILE} and metrics.json -> {args.out}")
 
 
 if __name__ == "__main__":
