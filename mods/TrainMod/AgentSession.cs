@@ -16,8 +16,8 @@ namespace TrainMod
     /// </summary>
     public class AgentSession : ITelemetryConsumer
     {
-        // A reset blocked this long by a state that also comes and goes in normal play (the knight getting up after
-        // the return to the Hall of Gods, a boss's roar) is reported to the agent
+        // A reset blocked this long by a state that also comes and goes in normal play (a scene loading) is reported
+        // to the agent
         private const int ReportBlockedAfterFrames = 150; // 3 s of game time
 
         private readonly TcpServer _server;
@@ -214,7 +214,7 @@ namespace TrainMod
             var hc = HeroController.instance;
             if (gm == null || hc == null || gm.IsInSceneTransition || _fightEndedInScene) return;
 
-            string blocked = ResetBlockedBy(gm, hc, out bool lasting);
+            string blocked = ResetBlockedBy(gm, out bool lasting);
             if (blocked != null)
             {
                 ReportResetBlocked(blocked, lasting);
@@ -232,16 +232,16 @@ namespace TrainMod
         /// fight: the bench turns it off and turns it back on only when the knight gets up.
         /// <paramref name="lasting"/>: the state stays until the player acts, so it is reported at once.
         /// </summary>
-        private static string ResetBlockedBy(GameManager gm, HeroController hc, out bool lasting)
+        private static string ResetBlockedBy(GameManager gm, out bool lasting)
         {
             lasting = true;
             if (gm.gameState == GlobalEnums.GameState.PAUSED) return "the game is paused";
             if (PlayerData.instance.atBench) return "the knight is sitting on a bench; get up to start the fight";
 
+            // Not the knight's control or input: a death in Godhome takes both away, and only the knight's getting up
+            // in the hall gives them back. The fight's own entry restores them.
             lasting = false;
             if (gm.gameState != GlobalEnums.GameState.PLAYING) return $"the game is not in play ({gm.gameState})";
-            if (hc.controlReqlinquished) return "the game has taken control of the knight (a dialogue, cutscene or menu)";
-            if (!hc.acceptingInput) return "the knight doesn't accept input";
             return null;
         }
 
