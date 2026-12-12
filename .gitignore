@@ -457,5 +457,6 @@ Directory.Build.props
 *.bin
 
 /data/*
+!/data/models/
 !/data/README.md
 /docs/
