@@ -16,9 +16,6 @@ namespace CoreMod
         // How far outside the arena a hazard may lie and still be recorded
         private const float ArenaMargin = 2f;
 
-        // Hazards wider than this in both dimensions are room-scale zones, not attacks
-        private const float RoomScale = 4f;
-
         // A hazard is tracked from tick to tick by its GameObject; one missing for a tick starts afresh
         private class Track
         {
@@ -63,14 +60,14 @@ namespace CoreMod
                 if (boss != null && transform.IsChildOf(boss)) continue;
                 if (hero != null && transform.IsChildOf(hero)) continue;
 
-                // 1 is an attack; 2 and up are spikes, acid, lava and pits, scenery that sends the knight to a respawn point
+                // 1 is an attack; 2 and up are spikes, acid, lava and pits, scenery that sends the knight to a respawn point.
+                // In every Godhome arena this alone tells the room-sized zones from attacks, some of which are as large
                 if (dh.hazardType > 1 || dh.GetComponent<HazardRespawnTrigger>() != null) continue;
 
                 Collider2D col = dh.GetComponent<Collider2D>();
                 if (col == null) col = dh.GetComponentInChildren<Collider2D>();
                 if (col == null || !TryGetShape(col, out Rect box, out float halfWidth, out float halfHeight, out float rotation)) continue;
 
-                if (Mathf.Min(halfWidth, halfHeight) * 2f > RoomScale) continue;
                 // Projectiles flown off and pooled objects fallen out of the world stay damaging, but cannot reach the knight
                 if (box.xMax < _arena.xMin - ArenaMargin || box.xMin > _arena.xMax + ArenaMargin ||
                     box.yMax < _arena.yMin - ArenaMargin || box.yMin > _arena.yMax + ArenaMargin) continue;
