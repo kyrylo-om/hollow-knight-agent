@@ -19,6 +19,7 @@ import csv
 import json
 import statistics
 import subprocess
+import time
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -169,7 +170,9 @@ def main():
             writer = csv.DictWriter(f, fieldnames=list(Result.__dataclass_fields__))
             writer.writeheader()
             for i in range(1, args.episodes + 1):
+                wall_start = time.monotonic()
                 fight = play_episode(env, actor, i)
+                wall_seconds = time.monotonic() - wall_start
                 write_episode(out / "fights" / f"{i:03d}.bin", fight.header, fight.frames)
                 np.savez(out / "fights" / f"{i:03d}_decisions.npz", **fight.decisions)
                 writer.writerow(asdict(fight.result))
@@ -177,8 +180,8 @@ def main():
 
                 r = fight.result
                 results.append(r)
-                print(f"fight {i:3d}: {r.outcome:<14} {r.seconds:6.1f} s, "
-                      f"hits taken {r.hits_taken}, boss damage {r.boss_damage}")
+                print(f"fight {i:3d}: {r.outcome:<14} actual {wall_seconds:6.1f} s, game {r.seconds:6.1f} s, "
+                      f"hits taken {r.hits_taken}, hits dealt {r.hits_landed}")
     except KeyboardInterrupt:
         print("\nStopped (the fight in progress is not recorded).")
     finally:

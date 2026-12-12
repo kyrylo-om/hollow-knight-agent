@@ -9,6 +9,7 @@ namespace TrainMod
     /// While injecting, InControl's own update skips the agent's actions, which would otherwise take the keyboard's
     /// state between the tick that sets them and the knight's Update that reads them. Every other action (pause,
     /// menus) keeps reading the keyboard, and with the game paused the agent's actions do too (menu navigation).
+    /// InControl's clearing of all input when the game window loses focus skips them as well.
     /// </summary>
     public static class InputInjector
     {
@@ -22,6 +23,7 @@ namespace TrainMod
             if (_isHooked) return;
             On.HeroController.LookForInput += OnLookForInput;
             On.InControl.PlayerAction.Update += OnPlayerActionUpdate;
+            On.InControl.OneAxisInputControl.ClearInputState += OnClearInputState;
             _isHooked = true;
         }
 
@@ -30,6 +32,7 @@ namespace TrainMod
             if (!_isHooked) return;
             On.HeroController.LookForInput -= OnLookForInput;
             On.InControl.PlayerAction.Update -= OnPlayerActionUpdate;
+            On.InControl.OneAxisInputControl.ClearInputState -= OnClearInputState;
             _isHooked = false;
             Reset();
         }
@@ -128,6 +131,13 @@ namespace TrainMod
         {
             if (IsInjecting && !IsPaused() && IsAgentAction(self)) return;
             orig(self, updateTick, deltaTime, device);
+        }
+
+        private static void OnClearInputState(On.InControl.OneAxisInputControl.orig_ClearInputState orig,
+            InControl.OneAxisInputControl self)
+        {
+            if (IsInjecting && !IsPaused() && self is InControl.PlayerAction action && IsAgentAction(action)) return;
+            orig(self);
         }
 
         private static bool IsPaused()
