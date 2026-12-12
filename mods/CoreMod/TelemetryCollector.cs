@@ -139,6 +139,7 @@ namespace CoreMod
             _pendingPressed = ActionButtons.None;
             _bossInfo = BossRegistry.FindBossByScene(GameManager.instance.GetSceneNameString());
             BindBoss(null);
+            FsmTelegraph.Clear();
 
             EpisodeFileHeader header = BuildEpisodeHeader();
             if (CoreMod.Settings.Logging) Modding.Logger.LogDebug(Format(header));
@@ -357,7 +358,7 @@ namespace CoreMod
                 if (!isActivelyDamaging)
                 {
                     progress = GetTelegraphProgress(dh, isActivelyDamaging, name, bossId);
-                    if (progress <= 0f)
+                    if (progress <= 0f && !FsmTelegraph.TryGetSecondsLeft(col, out progress))
                     {
                         continue;
                     }
