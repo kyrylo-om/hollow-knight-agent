@@ -23,8 +23,6 @@ pip install -e .
 | `hk-run` | `run.py` |
 | `hk-viz` | `tools/visualizer.py` |
 | `hk-viz-preprocessed` | `tools/visualizer_preprocessed.py` |
-| `hk-test-agent` | `tools/test_agent.py` |
-| `hk-clock-probe` | `tools/clock_probe.py` |
 
 Each command takes `-h` for its options. Running a file directly (`python tools/visualizer.py`) also works after the install.
 
@@ -39,7 +37,7 @@ Files and folders in `data/` can be given by bare name: `--model false_knight1` 
 | `agent/policy/` | The policy, whichever stage trains it: network, action layout, model folders, `Actor` |
 | `agent/bc/` | Behavioral cloning training |
 | `agent/run.py` | Plays any trained policy against the game |
-| `agent/tools/` | Visualizers and debugging probes |
+| `agent/tools/` | Visualizers |
 | `data/recordings/` | Raw `.bin` recordings (the only data that can't be regenerated) |
 | `data/processed/<name>/` | `hk-preprocess` output |
 | `data/models/<name>/` | Model folders: `hk-bc-train` output (later also PPO's) |
@@ -206,5 +204,3 @@ Every message is `[u8 type][u32 payload length][payload]`, little-endian. The ga
 | `pyproject.toml` | Package definition and the `hk-*` commands |
 | `tools/visualizer.py` | Recording GUI: arena view and timeline |
 | `tools/visualizer_preprocessed.py` | GUI for preprocessed data |
-| `tools/test_agent.py` | Scripted button sequence over the agent protocol |
-| `tools/clock_probe.py` | Measures TrainMod's game speed and whether injected buttons work |

@@ -21,8 +21,6 @@ hk-bc-train = "bc.train:main"
 hk-run = "run:main"
 hk-viz = "tools.visualizer:main"
 hk-viz-preprocessed = "tools.visualizer_preprocessed:main"
-hk-test-agent = "tools.test_agent:main"
-hk-clock-probe = "tools.clock_probe:main"
 
 [tool.setuptools]
 packages = ["game", "dataset", "policy", "bc", "tools"]
