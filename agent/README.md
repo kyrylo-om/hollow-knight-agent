@@ -146,7 +146,7 @@ It also records every fight to `data/runs/<model name>/<date_time>/`. It only re
 | `config.json` | Command-line options, boss, decision interval, the policy's output columns, the game's clock settings, git commit, start time |
 | `fights.csv` | One row per fight: `outcome` (`BOSS_DEFEATED`, `KNIGHT_DIED`, or `ABORTED` when cut off), `seconds` (game time), `steps`, `hits_taken`, `hits_landed` (ticks on which HP dropped), `boss_damage`, `held_mismatches` (should be 0) |
 | `fights/NNN.bin` | Every tick of the fight in RecordMod's format: `dataset.inspect` and the visualizer open it |
-| `fights/NNN.npz` | One row per decision: `frame_id` it was made on, `held` (ActionButtons mask chosen), and the policy's probabilities `buttons` (N, 3) and `horizontal`, `vertical` (N, 3 each), with column names in `config.json` `outputs` |
+| `fights/NNN_decisions.npz` | One row per decision: `frame_id` it was made on, `held` (ActionButtons mask chosen), and the policy's probabilities `buttons` (N, 3) and `horizontal`, `vertical` (N, 3 each), with column names in `config.json` `outputs` |
 
 A fight stopped with Ctrl+C is not recorded.
 

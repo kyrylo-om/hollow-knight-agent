@@ -4,8 +4,8 @@ Plays a trained policy against the game through TrainMod, reports how it does an
 any model folder (policy/checkpoint.py), whichever stage trained it.
 
 Each invocation writes data/runs/<model name>/<date_time>/: config.json, fights.csv (one row per fight), and per fight
-fights/NNN.bin (every tick, in RecordMod's format) and fights/NNN.npz (the policy's probabilities and choice at every
-decision). It only records: statistics and plots are made from these files later.
+fights/NNN.bin (every tick, in RecordMod's format) and fights/NNN_decisions.npz (the policy's probabilities and
+choice at every decision). It only records: statistics and plots are made from these files later.
 
 Usage:
     hk-run --model false_knight1 --episodes 20
@@ -51,7 +51,7 @@ class Fight:
     result: Result
     header: EpisodeHeader
     frames: list[Frame]  # Every tick, from the reset's first frame
-    decisions: dict[str, np.ndarray]  # One row per decision: fights/NNN.npz
+    decisions: dict[str, np.ndarray]  # One row per decision: fights/NNN_decisions.npz
 
 
 def _drops(values: list[int]) -> int:
@@ -154,7 +154,7 @@ def main():
         "boss_name": BOSS_NAMES.get(boss_id, str(boss_id)),
         "ticks_per_step": actor.ticks_per_step,
         "press_ticks": PRESS_TICKS,
-        "outputs": output_layout(),  # Columns of the probability arrays in fights/NNN.npz
+        "outputs": output_layout(),  # Columns of the probability arrays in fights/NNN_decisions.npz
         "game": {"protocol_version": hello.version, "fixed_clock": hello.fixed_clock, "fixed_dt": hello.fixed_dt},
         "git": git_state(),
         "started": started.isoformat(timespec="seconds"),
@@ -171,7 +171,7 @@ def main():
             for i in range(1, args.episodes + 1):
                 fight = play_episode(env, actor, i)
                 write_episode(out / "fights" / f"{i:03d}.bin", fight.header, fight.frames)
-                np.savez(out / "fights" / f"{i:03d}.npz", **fight.decisions)
+                np.savez(out / "fights" / f"{i:03d}_decisions.npz", **fight.decisions)
                 writer.writerow(asdict(fight.result))
                 f.flush()
 
