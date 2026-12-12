@@ -27,6 +27,22 @@ PRESS_TICKS = 2  # Ticks attack and dash stay pressed at the start of a step
 PULSED = ActionButtons.ATTACK | ActionButtons.DASH
 
 
+def output_layout() -> dict[str, list[str]]:
+    """Names of the output columns: the buttons, and the classes of each axis."""
+    return {
+        "buttons": [b.name for b in BUTTONS],
+        **{axis: ["NONE", first.name, second.name] for axis, (first, second) in AXES.items()},
+    }
+
+
+def probabilities(outputs: dict[str, torch.Tensor]) -> dict[str, np.ndarray]:
+    """Policy outputs -> buttons (N, 3) probability each is pressed, and (N, 3) class probabilities per axis."""
+    return {
+        "buttons": torch.sigmoid(outputs["buttons"]).cpu().numpy(),
+        **{axis: torch.softmax(outputs[axis], dim=-1).cpu().numpy() for axis in AXES},
+    }
+
+
 def to_action_held(outputs: dict[str, torch.Tensor]) -> np.ndarray:
     """Policy outputs -> (N,) uint8 ActionButtons bitmasks of the most likely action."""
     held = np.zeros(len(outputs["buttons"]), dtype=np.uint8)

@@ -15,7 +15,7 @@ from pathlib import Path
 import torch
 
 from dataset.preprocess import Preprocessor
-from policy.actions import AXES, BUTTONS
+from policy.actions import AXES, output_layout
 from policy.model import POLICY_INPUTS, Policy
 
 POLICY_FILE = "policy.pt"
@@ -31,8 +31,8 @@ def save_policy(run_dir: Path, policy: Policy, preprocessor_json: Path, **extra)
             "state_dict": {key: value.detach().cpu() for key, value in policy.state_dict().items()},
             **policy.config(),
             "inputs": list(POLICY_INPUTS),
-            "buttons": [b.name for b in BUTTONS],
-            "axes": {axis: ["NONE", first.name, second.name] for axis, (first, second) in AXES.items()},
+            "buttons": output_layout()["buttons"],
+            "axes": {axis: output_layout()[axis] for axis in AXES},
             **extra,
         },
         run_dir / POLICY_FILE,

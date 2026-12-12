@@ -7,11 +7,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from dataset.preprocess import Preprocessor
 from game.protocol import EpisodeHeader, Frame
-from policy.actions import sample_action_held, tick_masks, to_action_held
+from policy.actions import probabilities, sample_action_held, tick_masks, to_action_held
 from policy.checkpoint import load_policy, load_preprocessor
 from policy.model import Policy, policy_input
 
@@ -23,6 +24,10 @@ class Actor:
         self.preprocessor = preprocessor
         self.sample = sample
         self.generator = torch.Generator().manual_seed(seed)
+        # The last decision, for logging: output probabilities (policy/actions.py probabilities, batch of 1)
+        # and the ActionButtons mask chosen from them
+        self.last_probabilities: dict[str, np.ndarray] | None = None
+        self.last_held: int | None = None
 
     @classmethod
     def load(cls, run_dir: Path, sample: bool = False, seed: int = 0) -> Actor:
@@ -47,4 +52,6 @@ class Actor:
         x = torch.from_numpy(policy_input(self.preprocessor.transform_frame(frames[-1].header)))[None]
         outputs = self.policy(x)
         held = sample_action_held(outputs, self.generator) if self.sample else int(to_action_held(outputs)[0])
+        self.last_probabilities = probabilities(outputs)
+        self.last_held = held
         return tick_masks(held, self.ticks_per_step)

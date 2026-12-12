@@ -248,6 +248,9 @@ class EntityData:
         self.kind = EntityType(self.kind)
         self.flags = EntityFlags(self.flags)
 
+    def pack(self) -> bytes:
+        return ENTITY_STRUCT.pack(*astuple(self))
+
 
 @dataclass
 class FrameDataHeader:
@@ -288,6 +291,9 @@ class FrameDataHeader:
         self.flags = FrameFlags(self.flags)
         self.action_pressed = ActionButtons(self.action_pressed)
         self.action_held = ActionButtons(self.action_held)
+
+    def pack(self) -> bytes:
+        return FRAME_STRUCT.pack(*astuple(self))
 
     @classmethod
     def unpack(cls, buffer: bytes) -> FrameDataHeader:
@@ -384,7 +390,7 @@ def unpack_frames(buffer: bytes, offset: int, count: int) -> list[Frame]:
     return frames
 
 
-# Stream / File Reader
+# Stream / File Reader and Writer
 
 
 class EpisodeReader:
@@ -480,3 +486,12 @@ class EpisodeReader:
 
             while (frame := EpisodeReader._read_frame(f, filepath, is_legacy)) is not None:
                 yield header, frame
+
+
+def write_episode(filepath, header: EpisodeHeader, frames: list[Frame]) -> None:
+    """Writes a fight in RecordMod's file format, so EpisodeReader and the tools read it like a recording."""
+    with open(filepath, "wb") as f:
+        f.write(header.pack())
+        for frame in frames:
+            f.write(frame.header.pack())
+            f.write(b"".join(entity.pack() for entity in frame.entities))

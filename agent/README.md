@@ -27,7 +27,7 @@ All commands below run from `agent/` with `python -m`, so that `game`, `dataset`
 | `agent/tools/` | Visualizers and debugging probes |
 | `data/recordings/` | Raw `.bin` recordings (the only data that can't be regenerated) |
 | `data/processed/<name>/` | `dataset.preprocess` output |
-| `runs/<name>/` | Run folders: `bc.train` output (later also PPO's) |
+| `runs/<name>/` | Run folders: `bc.train` output (later also PPO's); `run` recordings in `evals/` |
 
 `data/` and `runs/` are at the repository root and are not tracked by git.
 
@@ -118,7 +118,18 @@ python -m run --run ../runs/bc_gruz_01 --episodes 20            # most likely ac
 python -m run --run ../runs/bc_gruz_01 --episodes 20 --sample   # sampled actions
 ```
 
-It works on any run folder, whichever stage trained it. It enters the policy's boss (`--boss`, `--difficulty` to change), plays `--episodes` fights back to back (cut off after `--max-seconds`, 300) and prints the win rate, damage taken and fight length. Attack and dash are pressed for the first 2 ticks of each 4-tick step and released after, so a policy that keeps choosing attack swings every step.
+It works on any run folder, whichever stage trained it. It enters the policy's boss (`--boss`, `--difficulty` to change), plays `--episodes` fights back to back (cut off after `--max-seconds`, 300) and prints the win rate, hits taken and fight length. Attack and dash are pressed for the first 2 ticks of each 4-tick step and released after, so a policy that keeps choosing attack swings every step.
+
+It also records every fight to `<run>/evals/<date_time>/`. It only records: statistics and plots are made from these files later.
+
+| Output | Contents |
+|---|---|
+| `config.json` | Command-line options, boss, decision interval, the policy's output columns, the game's clock settings, git commit, start time |
+| `fights.csv` | One row per fight: `outcome` (`BOSS_DEFEATED`, `KNIGHT_DIED`, or `ABORTED` when cut off), `seconds` (game time), `steps`, `hits_taken`, `hits_landed` (ticks on which HP dropped), `boss_damage`, `held_mismatches` (should be 0) |
+| `fights/NNN.bin` | Every tick of the fight in RecordMod's format: `dataset.inspect` and the visualizer open it |
+| `fights/NNN.npz` | One row per decision: `frame_id` it was made on, `held` (ActionButtons mask chosen), and the policy's probabilities `buttons` (N, 3) and `horizontal`, `vertical` (N, 3 each), with column names in `config.json` `outputs` |
+
+A fight stopped with Ctrl+C is not recorded.
 
 For other agents, `game.env.HollowKnightEnv` is a gymnasium environment:
 
@@ -158,7 +169,7 @@ Every message is `[u8 type][u32 payload length][payload]`, little-endian. The ga
 
 | File | Purpose |
 |---|---|
-| `game/protocol.py` | Binary format (must match `mods/CoreMod/Telemetry.cs`), file reader, agent protocol messages (must match `mods/TrainMod/Messages.cs`) |
+| `game/protocol.py` | Binary format (must match `mods/CoreMod/Telemetry.cs`), file reader and writer, agent protocol messages (must match `mods/TrainMod/Messages.cs`) |
 | `game/boss_states.py` | Boss FSM state names (must match `mods/CoreMod/BossFsms.cs`) and mirror pairs |
 | `game/client.py` | Client for TrainMod's agent protocol |
 | `game/env.py` | Gymnasium environment over the client |
