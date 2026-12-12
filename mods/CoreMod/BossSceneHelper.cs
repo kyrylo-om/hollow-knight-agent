@@ -145,6 +145,21 @@ namespace CoreMod
         }
 
         /// <summary>
+        /// After a death or a win in Godhome the knight's "Dream Return" FSM lays it before the statue ("Prostrate")
+        /// and waits in "Ready" for a button to send GET UP; "Get Up" gives back control and goes back to "Idle".
+        /// Sends GET UP once the FSM is ready, in place of the button. Returns the FSM's state until the knight is up,
+        /// then null. Leaving the scene before that leaves the FSM halfway, and the knight invisible after the next
+        /// return.
+        /// </summary>
+        public static string GetKnightUp(HeroController hc)
+        {
+            PlayMakerFSM wake = PlayMakerFSM.FindFsmOnGameObject(hc.gameObject, "Dream Return");
+            if (wake == null || wake.ActiveStateName == "Idle") return null;
+            if (wake.ActiveStateName == "Ready") wake.SendEvent("GET UP");
+            return wake.ActiveStateName;
+        }
+
+        /// <summary>
         /// Returns the player back to the Hall of Gods workshop (GG_Workshop).
         /// </summary>
         public static void ReturnToHallOfGods()
