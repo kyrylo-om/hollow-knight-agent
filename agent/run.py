@@ -129,7 +129,7 @@ def main():
     parser = argparse.ArgumentParser(description="Play a trained policy against the game and report the win rate.")
     parser.add_argument("--model", type=find(MODELS_DIR), required=True,
                         help="Model folder (policy.pt, preprocessor.json), or its name in data/models/")
-    parser.add_argument("--episodes", type=int, default=20)
+    parser.add_argument("--episodes", type=int, default=20, help="Number of episodes to run (default 20)")
     parser.add_argument("--boss", type=int, default=None, help="Boss id (default: the one the policy was trained on)")
     parser.add_argument("--difficulty", type=int, default=0, help="0 Attuned, 1 Ascended, 2 Radiant")
     parser.add_argument("--sample", action="store_true", help="Sample actions instead of taking the most likely")
