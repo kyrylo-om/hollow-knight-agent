@@ -1592,6 +1592,1028 @@ BOSS_FSM_STATES: dict[int, list[str]] = {
         "Rage HP",  # 74
         "GG Pause",  # 75
     ],
+    29: [  # White Defender
+        "Init",  # 1
+        "Idle",  # 2
+        "Dive In 1",  # 3
+        "Dive In 2",  # 4
+        "Underground",  # 5
+        "Erupt Tunneling",  # 6
+        "Tunneling L",  # 7
+        "Tunneling R",  # 8
+        "Erupt Antic",  # 9
+        "Erupt Out",  # 10
+        "Erupt Fall",  # 11
+        "Erupt Land",  # 12
+        "Set Min X",  # 13
+        "Set Max X",  # 14
+        "Throw Antic 1",  # 15
+        "Set Throws",  # 16
+        "Throw 1",  # 17
+        "Set Throw Speed",  # 18
+        "Keep Throwing?",  # 19
+        "Throw Antic 2",  # 20
+        "Throw Antic 3",  # 21
+        "RJ Set",  # 22
+        "After Throw?",  # 23
+        "Roll Speed",  # 24
+        "RJ Antic",  # 25
+        "RJ Launch",  # 26
+        "RJ In Air",  # 27
+        "RJ Bounce",  # 28
+        "RJ Wall",  # 29
+        "RJ Unroll",  # 30
+        "RJ Speed Adjust",  # 31
+        "TD Set",  # 32
+        "Dolph Dir",  # 33
+        "Dolph Antic",  # 34
+        "Diving",  # 35
+        "Dolph Dives",  # 36
+        "Repeat?",  # 37
+        "Dolphin Recover",  # 38
+        "DT Set",  # 39
+        "To Dolph Pause",  # 40
+        "Timer",  # 41
+        "Evade Check",  # 42
+        "Evade Dir",  # 43
+        "Evade Start",  # 44
+        "Evade Ball",  # 45
+        "Evade Recover",  # 46
+        "Will Evade?",  # 47
+        "Reset Evade",  # 48
+        "Stun Set",  # 49
+        "Stun Launch",  # 50
+        "Stun In Air",  # 51
+        "Stun Land",  # 52
+        "Stun Recover",  # 53
+        "Throw 2",  # 54
+        "Move Choice",  # 55
+        "Sleep",  # 56
+        "Wake",  # 57
+        "First?",  # 58
+        "Erupt Out First",  # 59
+        "Roar?",  # 60
+        "Roar End",  # 61
+        "Set Rage",  # 62
+        "Erupt Antic R",  # 63
+        "Rage In",  # 64
+        "Rage?",  # 65
+        "Rage Roar",  # 66
+        "Ball Hit Up",  # 67
+        "Ball Hit Left",  # 68
+        "Ball Hit Right",  # 69
+        "Roll Voice",  # 70
+        "Stop Voice",  # 71
+        "DO Intro?",  # 72
+        "Erupt Out First 2",  # 73
+        "Intro Land",  # 74
+        "Intro Roar",  # 75
+        "Intro Fall",  # 76
+        "Ground Slam?",  # 77
+        "G Slam Antic",  # 78
+        "G Slam",  # 79
+        "G Slam Recover",  # 80
+        "After Evade",  # 81
+        "Air Dive?",  # 82
+        "Air Dive Antic",  # 83
+        "Air Dive",  # 84
+        "AD In",  # 85
+        "Under",  # 86
+        "Pillar",  # 87
+        "Pillar Increment",  # 88
+        "Music",  # 89
+        "Init 2",  # 90
+    ],
+    30: [  # Watcher Knights
+        "Init",  # 1
+        "Rest",  # 2
+        "Bugs In",  # 3
+        "Cloud Stop",  # 4
+        "Bugs In End",  # 5
+        "Roar",  # 6
+        "Roar End",  # 7
+        "Idle",  # 8
+        "Roar Start",  # 9
+        "Init Facing",  # 10
+        "Turn",  # 11
+        "Charge Start",  # 12
+        "Charge Antic",  # 13
+        "Set Dir",  # 14
+        "Charge",  # 15
+        "Charge End",  # 16
+        "Charge Recover",  # 17
+        "Hit Wall",  # 18
+        "Set Facing",  # 19
+        "Pause",  # 20
+        "Jump Start",  # 21
+        "Aim",  # 22
+        "Jump Antic",  # 23
+        "Antic Air",  # 24
+        "Jump Launch",  # 25
+        "Jump Air",  # 26
+        "Bounce",  # 27
+        "Bounce Air",  # 28
+        "Land",  # 29
+        "Flip Jump Dir",  # 30
+        "Run To",  # 31
+        "Start Run",  # 32
+        "Slash Antic",  # 33
+        "Slash1",  # 34
+        "Slash1 Recover",  # 35
+        "Slash2",  # 36
+        "Slash2 Recover",  # 37
+        "Recover",  # 38
+        "Move Choice",  # 39
+        "In Range Choice",  # 40
+        "Scale Sparks",  # 41
+        "Set Speed",  # 42
+        "Set Time",  # 43
+        "In Range Double",  # 44
+        "Roll Start",  # 45
+        "Set Dir 2",  # 46
+        "Roll",  # 47
+        "Roll End",  # 48
+        "Attack Range?",  # 49
+        "Set Battle Inert",  # 50
+        "Title?",  # 51
+        "Music?",  # 52
+    ],
+    31: [  # No Eyes
+        "Init",  # 1
+        "Wait",  # 2
+        "Antic",  # 3
+        "Attack",  # 4
+        "Recover",  # 5
+        "End",  # 6
+        "Damaged",  # 7
+        "Repeat?",  # 8
+        "Increment",  # 9
+        "Attack Stop",  # 10
+        "Double",  # 11
+        "Double?",  # 12
+        "Double Pause",  # 13
+        "Is Hero Away?",  # 14
+        "Triple?",  # 15
+        "Triple Pause",  # 16
+        "Triple",  # 17
+        "Anim",  # 18
+    ],
+    32: [  # Marmu
+        "Init",  # 1
+        "Start Pause",  # 2
+        "Antic",  # 3
+        "Chase",  # 4
+        "Hit Down",  # 5
+        "Hit Left",  # 6
+        "Hit Right",  # 7
+        "Hit Up",  # 8
+        "Unroll",  # 9
+        "Fire",  # 10
+        "Warp?",  # 11
+        "Set Pos",  # 12
+        "Redo",  # 13
+        "Warp",  # 14
+        "Warp Out",  # 15
+        "Roll Warp?",  # 16
+        "Set Pos 2",  # 17
+        "Redo 2",  # 18
+        "Warp Out 2",  # 19
+        "Warp 2",  # 20
+        "Hit Voice",  # 21
+    ],
+    33: [  # Galien
+        "Init",  # 1
+        "Warp In",  # 2
+        "Choose Target",  # 3
+        "Set 1",  # 4
+        "Set 2",  # 5
+        "Set 3",  # 6
+        "Set 4",  # 7
+        "Set 5",  # 8
+        "Set 6",  # 9
+        "Set 7",  # 10
+        "Hover",  # 11
+        "Attacking",  # 12
+        "Init Choice",  # 13
+        "Warp Out",  # 14
+        "Return",  # 15
+        "Warp Check",  # 16
+        "Choose R",  # 17
+        "Choose L",  # 18
+        "Warp",  # 19
+        "Set Warp",  # 20
+        "Attack",  # 21
+    ],
+    34: [  # Markoth
+        "Init",  # 1
+        "Wait",  # 2
+        "Attack Stop",  # 3
+        "Nail",  # 4
+        "Wait rage",  # 5
+    ],
+    35: [  # Xero
+        "Init",  # 1
+        "Wait",  # 2
+        "Antic",  # 3
+        "Recover",  # 4
+        "End",  # 5
+        "Attack Stop",  # 6
+        "Choose",  # 7
+        "Attack 1",  # 8
+        "Attack 2",  # 9
+        "Check Hero Pos",  # 10
+        "Wait Rage",  # 11
+        "Antic Rage",  # 12
+        "Choose Rage",  # 13
+        "Attack 3",  # 14
+        "Attack 4",  # 15
+        "Attack 1r",  # 16
+        "Attack 2r",  # 17
+        "Summon Antic",  # 18
+        "Summon",  # 19
+    ],
+    36: [  # Gorb
+        "Init",  # 1
+        "Wait",  # 2
+        "Antic",  # 3
+        "Attack",  # 4
+        "Recover",  # 5
+        "End",  # 6
+        "Damaged",  # 7
+        "Repeat?",  # 8
+        "Increment",  # 9
+        "Attack Stop",  # 10
+        "Double",  # 11
+        "Double?",  # 12
+        "Double Pause",  # 13
+        "Is Hero Away?",  # 14
+        "Triple?",  # 15
+        "Triple Pause",  # 16
+        "Triple",  # 17
+        "Anim",  # 18
+        "Init 2",  # 19
+    ],
+    37: [  # Elder Hu
+        "Init",  # 1
+        "Wait",  # 2
+        "Antic",  # 3
+        "Attack",  # 4
+        "Recover",  # 5
+        "End",  # 6
+        "Attack Stop",  # 7
+        "Place Rings",  # 8
+        "Dif Check",  # 9
+        "Choice",  # 10
+        "1 1",  # 11
+        "Ring Antic",  # 12
+        "1 2",  # 13
+        "1 3",  # 14
+        "1 4",  # 15
+        "1 5",  # 16
+        "1 6",  # 17
+        "Choice 2",  # 18
+        "2 1",  # 19
+        "2 2",  # 20
+        "2 3",  # 21
+        "2 4",  # 22
+        "2 5",  # 23
+        "2 6",  # 24
+        "Forced Mega?",  # 25
+        "Mega Warp Out",  # 26
+        "M 1",  # 27
+        "M 2",  # 28
+        "M 3",  # 29
+        "M 4",  # 30
+        "M 5",  # 31
+        "M 6",  # 32
+        "M 7",  # 33
+        "M 8",  # 34
+        "M 9",  # 35
+        "Choose Pos",  # 36
+        "Set L",  # 37
+        "Set R",  # 38
+        "Warp In",  # 39
+        "Pause",  # 40
+        "Set HP",  # 41
+    ],
+    38: [  # Oro & Mato
+        "Init",  # 1
+        "Idle",  # 2
+        "Combo Antic1",  # 3
+        "Combo Slash1",  # 4
+        "Combo Slash2",  # 5
+        "Combo Antic2",  # 6
+        "Combo Antic3",  # 7
+        "Combo Slash3",  # 8
+        "Combo Slash4",  # 9
+        "Combo Recover",  # 10
+        "Jump Antic",  # 11
+        "Aim Jump",  # 12
+        "Jump",  # 13
+        "Dstab Antic",  # 14
+        "Dstab",  # 15
+        "Dstab Land",  # 16
+        "Choice",  # 17
+        "Dash?",  # 18
+        "Dash Antic",  # 19
+        "Dash",  # 20
+        "Dash End",  # 21
+        "Redash?",  # 22
+        "Dash Combo",  # 23
+        "NA Charge",  # 24
+        "NA Charged",  # 25
+        "Cyclone Start",  # 26
+        "Cyclone",  # 27
+        "Cyclone Up",  # 28
+        "Cyc Dir",  # 29
+        "Cyc L",  # 30
+        "Cyc R",  # 31
+        "Cyclone End",  # 32
+        "Art Choice",  # 33
+        "Dash Forward",  # 34
+        "Dash Dir",  # 35
+        "Dash L",  # 36
+        "Dash R",  # 37
+        "Aim Jump To",  # 38
+        "Jump To",  # 39
+        "Jump To Antic",  # 40
+        "In Air",  # 41
+        "Land",  # 42
+        "Next Event",  # 43
+        "D Slash Scale",  # 44
+        "Dashing L",  # 45
+        "Dashing R",  # 46
+        "D Slash",  # 47
+        "D Slash Recover",  # 48
+        "Chill",  # 49
+        "Evade Antic",  # 50
+        "Evade",  # 51
+        "Evade Recover",  # 52
+        "Evade End",  # 53
+        "Can Evade?",  # 54
+        "Jump Antic 2",  # 55
+        "Aim Jump 2",  # 56
+        "D Slash Bro",  # 57
+        "D Slash Chill",  # 58
+        "D Slash End",  # 59
+        "Jump To Oro",  # 60
+        "Quick Idle",  # 61
+        "Idle Stance",  # 62
+        "Hero Evade",  # 63
+        "Evade Attack",  # 64
+        "Cyclone Bro",  # 65
+        "Cyclone Chill",  # 66
+        "Cyclone Ready",  # 67
+        "Cyclone Wait",  # 68
+        "Single?",  # 69
+        "Oro Choice",  # 70
+        "Death Start",  # 71
+        "Explode",  # 72
+        "Death Launch",  # 73
+        "Death Air",  # 74
+        "Death Land",  # 75
+        "Entry Wait",  # 76
+        "Rest",  # 77
+        "Roar Antic",  # 78
+        "Roar",  # 79
+        "Roar End",  # 80
+        "First Idle",  # 81
+        "Death Type",  # 82
+        "Call Mato",  # 83
+        "Entry Dir",  # 84
+        "Pos L",  # 85
+        "Pos Flip",  # 86
+        "Pos R",  # 87
+        "Entry Fall",  # 88
+        "Entry Land",  # 89
+        "Look Antic",  # 90
+        "Look",  # 91
+        "Look Antic 2",  # 92
+        "Look 2",  # 93
+        "Getup",  # 94
+        "Recovery Roar",  # 95
+        "Reactivate",  # 96
+        "Recover Roar End",  # 97
+        "Entry To Roar",  # 98
+        "Entry Roar",  # 99
+        "Roar End 2",  # 100
+        "Activate",  # 101
+        "Defeated",  # 102
+        "Bow",  # 103
+        "NA",  # 104
+        "End Music?",  # 105
+        "Wake",  # 106
+        "End",  # 107
+        "Wait For Bro",  # 108
+        "Check Hero Pos",  # 109
+        "Hero Side",  # 110
+        "Hero Between",  # 111
+        "2 Slash",  # 112
+        "2 Stomp",  # 113
+        "Stomp Slash",  # 114
+        "Check Bro Pos",  # 115
+        "Do Combo",  # 116
+        "Do Stomp",  # 117
+        "Jump Away L",  # 118
+        "Jump Away R",  # 119
+        "Do Combo 2",  # 120
+        "Do Stomp 2",  # 121
+        "Cross Combo",  # 122
+        "Cross Combo 2",  # 123
+        "Cross Stomp",  # 124
+        "Cross Stomp 2",  # 125
+        "Drum Roll",  # 126
+        "Block",  # 127
+        "End Block",  # 128
+        "Unbrother",  # 129
+        "P2 HP Adjust",  # 130
+    ],
+    39: [  # Paintmaster Sheo
+        "Init",  # 1
+        "Idle",  # 2
+        "Jump Antic",  # 3
+        "Aim Jump",  # 4
+        "Jump",  # 5
+        "Dstab Antic",  # 6
+        "Dstab",  # 7
+        "Dstab Land",  # 8
+        "Choice",  # 9
+        "Dash?",  # 10
+        "Dash Antic",  # 11
+        "Dash",  # 12
+        "Dash End",  # 13
+        "Redash?",  # 14
+        "Dash Combo",  # 15
+        "Aim Jump To",  # 16
+        "Jump To",  # 17
+        "Jump To Antic",  # 18
+        "In Air",  # 19
+        "Land",  # 20
+        "Next Event",  # 21
+        "Evade Antic",  # 22
+        "Evade",  # 23
+        "Evade Recover",  # 24
+        "Evade End",  # 25
+        "Can Evade?",  # 26
+        "Jump Antic 2",  # 27
+        "Aim Jump 2",  # 28
+        "Idle Stance",  # 29
+        "Slash Antic",  # 30
+        "S 1",  # 31
+        "S 2",  # 32
+        "S 3",  # 33
+        "Slash Recover",  # 34
+        "Slash Dir",  # 35
+        "Slash L",  # 36
+        "Slash R",  # 37
+        "Stab Antic",  # 38
+        "Stab1",  # 39
+        "Stab2",  # 40
+        "Stab Recover",  # 41
+        "JumpSlash1",  # 42
+        "JumpSlash2",  # 43
+        "Dstab Recover",  # 44
+        "JumpSlash3",  # 45
+        "Fire Dir",  # 46
+        "RedShot L",  # 47
+        "RedShot R",  # 48
+        "GSlash Charge",  # 49
+        "GSlash Charged",  # 50
+        "Gslash1",  # 51
+        "GSlash 2",  # 52
+        "GSlash 3",  # 53
+        "GSlash 4",  # 54
+        "GSlash Recover",  # 55
+        "Drops",  # 56
+        "Jump Antic 3",  # 57
+        "Aim Jump 3",  # 58
+        "Stab Distance",  # 59
+        "After Dash",  # 60
+        "After Evade",  # 61
+        "Slash Distance",  # 62
+        "GSlash Distance",  # 63
+        "Quick Evade",  # 64
+        "Evade Choice",  # 65
+        "GSlash Recover 2",  # 66
+        "Slash Recover 2",  # 67
+        "Painting",  # 68
+        "Look",  # 69
+        "Roar Antic",  # 70
+        "Roar",  # 71
+        "Roar End",  # 72
+        "Battle Start",  # 73
+        "Paint Batch 2",  # 74
+        "Paint Batch 3",  # 75
+        "Stun Reset",  # 76
+        "Stun Launch",  # 77
+        "Stun Air",  # 78
+        "Stun Land",  # 79
+        "Stun Recover",  # 80
+        "Set Paint HP",  # 81
+    ],
+    40: [  # Great Nailsage Sly
+        "Init",  # 1
+        "Idle",  # 2
+        "Slash Antic",  # 3
+        "Slash S1",  # 4
+        "Slash S2",  # 5
+        "Slash1 End",  # 6
+        "BSlash Antic",  # 7
+        "Slash Recover",  # 8
+        "Slash S3",  # 9
+        "BSlash Dash",  # 10
+        "BSlash S1",  # 11
+        "BSlash S2",  # 12
+        "BSlash S3",  # 13
+        "BSlash End",  # 14
+        "Spin Slash Launch",  # 15
+        "Spin Slash Air",  # 16
+        "Spin Slash End",  # 17
+        "Land",  # 18
+        "Jump Antic",  # 19
+        "Aim Jump",  # 20
+        "Jump",  # 21
+        "Stomp Antic",  # 22
+        "Stomp",  # 23
+        "Dstab Land",  # 24
+        "After SpinSlash",  # 25
+        "SpinStomp Antic",  # 26
+        "Stun Reset",  # 27
+        "Near",  # 28
+        "Distance",  # 29
+        "Evade Antic",  # 30
+        "Evade",  # 31
+        "Evade End",  # 32
+        "Mid",  # 33
+        "Far",  # 34
+        "Chase",  # 35
+        "Stun Launch",  # 36
+        "Stun",  # 37
+        "Stun Air",  # 38
+        "Stun Recover",  # 39
+        "NA Choice",  # 40
+        "GSlash Pos",  # 41
+        "GSlash Charge",  # 42
+        "GSlash Charged",  # 43
+        "GSlash 1",  # 44
+        "GSlash 2",  # 45
+        "GSlash 3",  # 46
+        "GSlash 4",  # 47
+        "Evade Cancel",  # 48
+        "Hero Dir",  # 49
+        "Dash Jump Antic",  # 50
+        "Jump To R",  # 51
+        "Dash Charge",  # 52
+        "Jump To L",  # 53
+        "Dash Charged",  # 54
+        "Dash Forward",  # 55
+        "Dashing L",  # 56
+        "Dashing R",  # 57
+        "D Slash S1",  # 58
+        "DSlash S2",  # 59
+        "Fall",  # 60
+        "Launch Nail",  # 61
+        "Stun Wait",  # 62
+        "Stun Leave",  # 63
+        "Grabbing",  # 64
+        "Stun Fall",  # 65
+        "Dash Air",  # 66
+        "Dash Jump Launch",  # 67
+        "Stun Land",  # 68
+        "Dstab Slash",  # 69
+        "Dstab Combo?",  # 70
+        "BSlash Face",  # 71
+        "BSlash S3 2",  # 72
+        "BSlash S2 2",  # 73
+        "BSlash S1 2",  # 74
+        "BSlash Dash 2",  # 75
+        "BSlash Antic 2",  # 76
+        "Cyc Jump Antic",  # 77
+        "Cyc Jump Launch",  # 78
+        "Cyc Up",  # 79
+        "Cyc Down",  # 80
+        "Cyc Charge",  # 81
+        "Cyc Charged",  # 82
+        "Cyclone Start",  # 83
+        "Cycloning",  # 84
+        "Cyclone End",  # 85
+        "Cyc Decel",  # 86
+        "Docile",  # 87
+        "Call",  # 88
+        "Nail Drop",  # 89
+        "Catch",  # 90
+        "Roar",  # 91
+        "Roar End",  # 92
+        "Battle Start",  # 93
+        "Death Reset",  # 94
+        "Death Launch",  # 95
+        "Death Air",  # 96
+        "Launch Nail 2",  # 97
+        "Explosion",  # 98
+        "Death Land",  # 99
+        "Bow",  # 100
+        "Battle End",  # 101
+        "Wake",  # 102
+        "Set Art Counter",  # 103
+        "Phase HP",  # 104
+        "Death Type",  # 105
+        "Death Stun",  # 106
+        "Launch Nail 3",  # 107
+        "Death Launch 2",  # 108
+        "Death Air 2",  # 109
+        "Death Land 2",  # 110
+        "Death Away",  # 111
+        "Catch Pause",  # 112
+        "Nail Fall",  # 113
+        "Air Catch",  # 114
+        "Air Roar",  # 115
+        "Begin Rage",  # 116
+        "Rage Dash",  # 117
+        "Bounce L",  # 118
+        "Fire L",  # 119
+        "Bounce R",  # 120
+        "Fire R",  # 121
+        "Bounce D",  # 122
+        "Fire D",  # 123
+        "Bounce U",  # 124
+        "Fire U",  # 125
+        "Flipping",  # 126
+        "At Hero?",  # 127
+        "Rage Slash Antic",  # 128
+        "Rage Slash",  # 129
+        "Rage Slash CD",  # 130
+        "Launch Away",  # 131
+        "Journal",  # 132
+        "Acended HP",  # 133
+    ],
+    41: [  # Pure Vessel
+        "Init",  # 1
+        "SmallShot Antic",  # 2
+        "SmallShot Start",  # 3
+        "SmallShot LowHigh",  # 4
+        "SmallShot Dir",  # 5
+        "SmallShot Recover",  # 6
+        "L Wave",  # 7
+        "R Wave",  # 8
+        "SmallShot HighLow",  # 9
+        "Slash1 Antic",  # 10
+        "Slash1",  # 11
+        "Slash1 Recover",  # 12
+        "Slash 2",  # 13
+        "Slash2 Recover",  # 14
+        "Slash 3",  # 15
+        "Slash3 Recover",  # 16
+        "Evade Antic",  # 17
+        "Evade",  # 18
+        "Recover",  # 19
+        "Jump Antic",  # 20
+        "Aim Jump",  # 21
+        "Re Aim",  # 22
+        "Jump",  # 23
+        "In Air",  # 24
+        "Dstab Antic",  # 25
+        "Dstab Aim",  # 26
+        "Dstab Jump",  # 27
+        "Dstab Air",  # 28
+        "Stomp Antic",  # 29
+        "Stomp Down",  # 30
+        "Plume Gen",  # 31
+        "Plume Pause",  # 32
+        "Plume Up",  # 33
+        "Burst Pause",  # 34
+        "Counter Antic",  # 35
+        "Counter Dir",  # 36
+        "Counter Stance",  # 37
+        "Counter End",  # 38
+        "Recollider",  # 39
+        "CS Antic",  # 40
+        "CS Dir",  # 41
+        "CSlash",  # 42
+        "CSlash Recover",  # 43
+        "Dash Antic",  # 44
+        "Dash",  # 45
+        "Dash Recover",  # 46
+        "Stun Start",  # 47
+        "Idle Stance",  # 48
+        "Dash End",  # 49
+        "Stun Air",  # 50
+        "Stun Fall",  # 51
+        "Stun",  # 52
+        "StunToIdle",  # 53
+        "StunHitUp",  # 54
+        "Land",  # 55
+        "Idle",  # 56
+        "Set Idle Time",  # 57
+        "Turn Anim",  # 58
+        "Turn Flip",  # 59
+        "EvadeRecover",  # 60
+        "After Evade",  # 61
+        "Jump Recover",  # 62
+        "After Jump",  # 63
+        "Aim At Hero",  # 64
+        "Choice P1",  # 65
+        "Phase?",  # 66
+        "Will Evade?",  # 67
+        "Choice P2",  # 68
+        "Choice P3",  # 69
+        "Tele Out",  # 70
+        "Stun Tele?",  # 71
+        "Tele Choice P1",  # 72
+        "TelePos Counter",  # 73
+        "TeleLoop",  # 74
+        "Tele In",  # 75
+        "After Tele",  # 76
+        "TelePos Slash",  # 77
+        "TelePos Dash",  # 78
+        "Tele Cancel",  # 79
+        "Tele Choice P2 3",  # 80
+        "TelePos Dstab",  # 81
+        "TelePos SmallShot",  # 82
+        "Quick Stun",  # 83
+        "Dtab Landed",  # 84
+        "SS Phase?",  # 85
+        "DS Phase?",  # 86
+        "Intro Roar",  # 87
+        "Intro Roar End",  # 88
+        "Intro Idle",  # 89
+        "Stomp Land",  # 90
+        "Dstab Tele?",  # 91
+        "Slash Distance Check",  # 92
+        "Dash Distance Check",  # 93
+        "Focus Charge",  # 94
+        "Focus Burst",  # 95
+        "Ball Up",  # 96
+        "Hit End",  # 97
+        "Focus Recover",  # 98
+        "Smallshot Distance",  # 99
+        "Stomp Recover",  # 100
+        "Intro 1",  # 101
+        "Intro 2",  # 102
+        "Intro 3",  # 103
+        "Intro 4",  # 104
+        "Intro 5",  # 105
+        "Intro 6",  # 106
+        "Tendril Antic",  # 107
+        "Tendril Start",  # 108
+        "T2",  # 109
+        "T3",  # 110
+        "Tendril Recover",  # 111
+        "Pause",  # 112
+        "HUD Out",  # 113
+        "Tendril Hit End",  # 114
+        "Tendril Hit",  # 115
+        "Tendril Burst",  # 116
+        "Focus Wait",  # 117
+        "Pos Check",  # 118
+        "TelePos Focus",  # 119
+        "Tendril Distance Check",  # 120
+        "TelePos Tendril",  # 121
+        "Focus L",  # 122
+        "Focus R",  # 123
+        "Close React",  # 124
+        "Set Phase HP",  # 125
+    ],
+    42: [  # Grimm
+        "Init",  # 1
+        "Slash Antic",  # 2
+        "Slash 1",  # 3
+        "Slash 2",  # 4
+        "Slash 3",  # 5
+        "Slash Recover",  # 6
+        "Slash End",  # 7
+        "Stun Reset",  # 8
+        "FB Antic",  # 9
+        "FB Cast",  # 10
+        "FB Cast End",  # 11
+        "Firebat 1",  # 12
+        "Firebat 2",  # 13
+        "Firebat 3",  # 14
+        "Tele Out",  # 15
+        "Out Pause",  # 16
+        "Move Choice",  # 17
+        "FB Hero Pos",  # 18
+        "FB Tele R",  # 19
+        "FB Tele In",  # 20
+        "FB Tele L",  # 21
+        "FB Behind",  # 22
+        "FB Re Tele",  # 23
+        "Slash Pos",  # 24
+        "Slash Retry",  # 25
+        "Slash Tele In",  # 26
+        "AD Pos",  # 27
+        "AD Retry",  # 28
+        "AD Tele In",  # 29
+        "AD Antic",  # 30
+        "AD Fire",  # 31
+        "GD Antic",  # 32
+        "AD Edge",  # 33
+        "G Dash",  # 34
+        "G Dash Recover",  # 35
+        "Spike Pos",  # 36
+        "Spike Retry",  # 37
+        "Spike Tele In",  # 38
+        "Spike Antic",  # 39
+        "Spike Attack",  # 40
+        "Balloon Check",  # 41
+        "Balloon Retry",  # 42
+        "Balloon Pos",  # 43
+        "Balloon Tele In",  # 44
+        "Balloon Antic",  # 45
+        "Inflate",  # 46
+        "Deflate",  # 47
+        "Fire Repeat",  # 48
+        "Fire Low R",  # 49
+        "Fire Mid R",  # 50
+        "Fire High R",  # 51
+        "Alt",  # 52
+        "Fire Pause",  # 53
+        "End Pause",  # 54
+        "Fire Low L",  # 55
+        "Fire Mid L",  # 56
+        "Fire High L",  # 57
+        "Down",  # 58
+        "Set Balloon HP",  # 59
+        "Balloon?",  # 60
+        "Set Balloon 1",  # 61
+        "Set Balloon 2",  # 62
+        "Set Balloon 3",  # 63
+        "Bow",  # 64
+        "Bow Return",  # 65
+        "Roar Antic",  # 66
+        "Roar",  # 67
+        "Roar End",  # 68
+        "Tele Out 2",  # 69
+        "Out Pause 2",  # 70
+        "Evade Antic",  # 71
+        "Evade",  # 72
+        "Evade End",  # 73
+        "After Evade",  # 74
+        "Auto Evade?",  # 75
+        "To Firebats",  # 76
+        "Stun",  # 77
+        "Explode",  # 78
+        "Exploded",  # 79
+        "Call Bats",  # 80
+        "Reformed",  # 81
+        "Reforming",  # 82
+        "Adjust HP",  # 83
+        "Death Start",  # 84
+        "Steam",  # 85
+        "Death Explode",  # 86
+        "Send NPC Event",  # 87
+        "Uppercut Antic",  # 88
+        "Uppercut Up",  # 89
+        "UP Explode",  # 90
+        "Uppercut?",  # 91
+        "Explode Pause",  # 92
+        "HP Scale",  # 93
+        "Set 1",  # 94
+        "Set 2",  # 95
+        "Set 3",  # 96
+        "Set 4",  # 97
+        "Set 5",  # 98
+        "Send Death Event",  # 99
+        "GG Bow",  # 100
+        "GG Bow Wait",  # 101
+        "GG Bow Return",  # 102
+        "GG Cancel Bow",  # 103
+        "GG Bow Hide",  # 104
+        "Music",  # 105
+    ],
+    43: [  # Nightmare King Grimm
+        "Init",  # 1
+        "Slash Antic",  # 2
+        "Slash 1",  # 3
+        "Slash 2",  # 4
+        "Slash 3",  # 5
+        "Slash Recover",  # 6
+        "Slash End",  # 7
+        "Stun Reset",  # 8
+        "FB Antic",  # 9
+        "FB Cast",  # 10
+        "FB Cast End",  # 11
+        "Firebat 1",  # 12
+        "Firebat 2",  # 13
+        "Firebat 4",  # 14
+        "Tele Out",  # 15
+        "Out Pause",  # 16
+        "Move Choice",  # 17
+        "FB Hero Pos",  # 18
+        "FB Tele R",  # 19
+        "FB Tele In",  # 20
+        "FB Tele L",  # 21
+        "FB Behind",  # 22
+        "FB Re Tele",  # 23
+        "Slash Pos",  # 24
+        "Slash Retry",  # 25
+        "Slash Tele In",  # 26
+        "AD Pos",  # 27
+        "AD Retry",  # 28
+        "AD Tele In",  # 29
+        "AD Antic",  # 30
+        "AD Fire",  # 31
+        "GD Antic",  # 32
+        "AD Edge",  # 33
+        "G Dash",  # 34
+        "G Dash Recover",  # 35
+        "Spike Pos",  # 36
+        "Spike Retry",  # 37
+        "Spike Tele In",  # 38
+        "Spike Antic",  # 39
+        "Spike Attack",  # 40
+        "Balloon Check",  # 41
+        "Balloon Retry",  # 42
+        "Balloon Pos",  # 43
+        "Balloon Tele In",  # 44
+        "Balloon Antic",  # 45
+        "Inflate",  # 46
+        "Deflate",  # 47
+        "Fire Repeat",  # 48
+        "Fire Low R",  # 49
+        "Fire Mid R",  # 50
+        "Fire High R",  # 51
+        "Alt",  # 52
+        "Fire Pause",  # 53
+        "End Pause",  # 54
+        "Fire Low L",  # 55
+        "Fire Mid L",  # 56
+        "Fire High L",  # 57
+        "Down",  # 58
+        "Set Balloon HP",  # 59
+        "Balloon?",  # 60
+        "Set Balloon 1",  # 61
+        "Set Balloon 2",  # 62
+        "Set Balloon 3",  # 63
+        "Evade Antic",  # 64
+        "Evade",  # 65
+        "Evade End",  # 66
+        "After Evade",  # 67
+        "Auto Evade?",  # 68
+        "To Firebats",  # 69
+        "Stun",  # 70
+        "Explode",  # 71
+        "Exploded",  # 72
+        "Call Bats",  # 73
+        "Reformed",  # 74
+        "Reforming",  # 75
+        "Adjust HP",  # 76
+        "Death Start",  # 77
+        "Steam",  # 78
+        "Death Explode",  # 79
+        "Send NPC Event",  # 80
+        "Firebat 3",  # 81
+        "Extra Bat",  # 82
+        "Slash Height",  # 83
+        "Slash High",  # 84
+        "Slash Low",  # 85
+        "Spike Return",  # 86
+        "Halfway?",  # 87
+        "Pillar Pos",  # 88
+        "Pillar Retry",  # 89
+        "Pillar Tele In",  # 90
+        "Pillar Antic",  # 91
+        "Pillar",  # 92
+        "Repeat?",  # 93
+        "Pillar End",  # 94
+        "Uppercut?",  # 95
+        "Uppercut Antic",  # 96
+        "Uppercut Up",  # 97
+        "UP Explode",  # 98
+        "Explode Pause",  # 99
+        "Dormant",  # 100
+        "HUD Canvas OUT",  # 101
+    ],
+    44: [  # Absolute Radiance
+        "Init",  # 1
+        "Idle",  # 2
+        "A1 Pause",  # 3
+        "A1 Choice",  # 4
+        "Nail Top Sweep",  # 5
+        "Nail L Sweep",  # 6
+        "Nail R Sweep",  # 7
+        "Eye Beam Wait",  # 8
+        "Eye Beam",  # 9
+        "Eye Beam Recover",  # 10
+        "Beam Sweep L",  # 11
+        "Beam Sweep R",  # 12
+        "Nail Fan Wait",  # 13
+        "Nail Fan",  # 14
+        "Nail Fan Recover",  # 15
+        "Orb Wait",  # 16
+        "Orbs",  # 17
+        "Orb Recover",  # 18
+        "A1 End",  # 19
+        "Return",  # 20
+        "A2 Choice",  # 21
+        "A2 Pause",  # 22
+        "Nail Top Sweep 2",  # 23
+        "Nail L Sweep 2",  # 24
+        "Nail R Sweep 2",  # 25
+        "Beam Sweep L 2",  # 26
+        "Beam Sweep R 2",  # 27
+        "L or R Choice",  # 28
+        "A2 End",  # 29
+    ],
 }
 
 
