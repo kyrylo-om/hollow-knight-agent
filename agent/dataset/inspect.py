@@ -86,7 +86,7 @@ def print_frame_detail(frame: Frame, total_frames: int):
         print("  (No dynamic hazards or projectiles active)")
     else:
         print(
-            f"  {'#':<3} {'Type':<12} {'ID':<6} {'HP':<4} {'Pos (X, Y)':<18} {'Vel (Vx, Vy)':<18} {'Rot':<6} {'Prog':<6} {'Damages?':<8}"
+            f"  {'#':<3} {'Type':<12} {'ID':<6} {'HP':<4} {'Pos (X, Y)':<18} {'Vel (Vx, Vy)':<18} {'Rot':<6} {'Warn':<6} {'Damages?':<8}"
         )
         print("  " + "-" * 88)
         for idx, ent in enumerate(frame.entities):

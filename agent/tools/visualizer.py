@@ -6,7 +6,7 @@ Features:
 - Timeline scrub slider with smooth 0-latency scrubbing across thousands of frames
 - Arrow-key frame-by-frame navigation (Left/Right, Shift+Left/Right, Spacebar play/pause)
 - Scrollable telemetry sidebar with real-time Knight, Boss, and Controller inputs
-- Expandable "show more" accordion tree view for dynamic entities (hazards, projectiles, shockwaves)
+- Expandable "show more" accordion tree view for dynamic entities (hazards, projectiles, minions)
 - Mouse wheel zoom & pan in the arena view
 """
 
@@ -189,7 +189,7 @@ class ArenaCanvas(QWidget):
             # 1. Draw Boss
             self._draw_boss(painter, hdr)
 
-            # 2. Draw Dynamic Entities (hazards, projectiles, shockwaves)
+            # 2. Draw Dynamic Entities (hazards, projectiles, minions)
             for ent in f.entities:
                 self._draw_entity(painter, ent)
 
@@ -367,7 +367,7 @@ class ArenaCanvas(QWidget):
         p.drawText(int(sx - 70), int(sy - bh / 2 - 12), state_label)
 
     def _draw_entity(self, p: QPainter, ent: EntityData):
-        """Renders dynamic entities (falling rocks, projectiles, shockwaves, telegraph warnings)."""
+        """Renders dynamic entities (hazards, projectiles, minions, warnings)."""
         # Skip room-scale environmental hazard colliders (e.g. static ceiling/wall spike bounds like Spike Collider 37x25).
         # Linear combat hazards and projectiles have thickness <= 2.5 units.
         if min(ent.bound_width, ent.bound_height) > 3.0:
@@ -378,18 +378,9 @@ class ArenaCanvas(QWidget):
         bw = ent.bound_width if ent.bound_width > 0 else 0.6
         bh = ent.bound_height if ent.bound_height > 0 else 0.6
 
-        # For projectiles (laser beams, needle projectiles):
-        # The primary propagation axis along ent.rotation is the beam length,
-        # and the perpendicular axis is the beam thickness.
-        # This holds true for both new recordings (local collider extents) and
-        # legacy recordings (where world AABB extents were saved).
-        if ent.kind == EntityType.PROJECTILE:
-            lx = max(bw, bh)
-            ly = min(bw, bh)
-        else:
-            # For general colliders (boxes, hazards, shockwaves), bw and bh
-            # are local half-extents along local X and local Y.
-            lx, ly = bw, bh
+        # The position is the hitbox centre; bw and bh are its half-extents along its own axes (a box) or the
+        # world axes (other shapes, recorded with rotation 0)
+        lx, ly = bw, bh
 
         # Width and height (2 * extents) in screen pixels
         ew = lx * 2.0 * self.zoom
@@ -404,11 +395,7 @@ class ArenaCanvas(QWidget):
 
         if damages_knight:
             # Actively damaging hazard / projectile
-            if ent.kind == EntityType.SHOCKWAVE:
-                p.setPen(QPen(QColor("#06b6d4"), 3.0))
-                p.setBrush(QColor(6, 182, 212, 100))
-                p.drawRoundedRect(QRectF(-ew / 2, -eh / 2, ew, eh), 4, 4)
-            elif ent.kind == EntityType.PROJECTILE:
+            if ent.kind == EntityType.PROJECTILE:
                 # Laser beam / Projectile: render as an oriented glowing rectangular beam
                 p.setPen(QPen(QColor("#fb7185"), 1.0))
                 p.setBrush(QColor(244, 63, 94, 200))
@@ -436,29 +423,21 @@ class ArenaCanvas(QWidget):
                 p.drawLine(int(-ew / 2), int(-eh / 2), int(ew / 2), int(eh / 2))
                 p.drawLine(int(ew / 2), int(-eh / 2), int(-ew / 2), int(eh / 2))
         else:
-            # Warning telegraph (non-damaging countdown)
-            if ent.kind == EntityType.PROJECTILE:
-                # For projectile/beam telegraphs, telemetry position is the emitter origin;
-                # project forward along local X from 0
-                p.setPen(QPen(QColor("#facc15"), 1.5, Qt.DashLine))
-                p.setBrush(QColor(250, 204, 21, 50))
-                p.drawRoundedRect(QRectF(0, -eh / 2, ew, eh), 2, 2)
-            else:
-                p.setPen(QPen(QColor("#eab308"), 2.0, Qt.DashLine))
-                p.setBrush(QColor(234, 179, 8, 50))
-                p.drawRect(QRectF(-ew / 2, -eh / 2, ew, eh))
+            # Warning: on screen, not damaging yet
+            p.setPen(QPen(QColor("#eab308"), 2.0, Qt.DashLine))
+            p.setBrush(QColor(234, 179, 8, 50))
+            p.drawRect(QRectF(-ew / 2, -eh / 2, ew, eh))
 
         p.restore()
 
         # Velocity arrow
         self._draw_velocity_vector(p, sx, sy, ent.vx, ent.vy, QColor("#fb923c"))
 
-        # Label & Telegraph countdown
+        # Label & time since the warning began
         p.setFont(QFont("Arial", 8))
-        if is_warn and ent.progress > 0:
+        if is_warn:
             p.setPen(QColor("#fef08a"))
-            label_y = int(sy - 8 if ent.kind == EntityType.PROJECTILE else sy - eh / 2 - 4)
-            p.drawText(int(sx - 20), label_y, f"WARN {ent.progress:.2f}s")
+            p.drawText(int(sx - 20), int(sy - eh / 2 - 4), f"WARN +{ent.progress:.2f}s")
         else:
             p.setPen(QColor("#cbd5e1"))
             p.drawText(int(sx - 15), int(sy - eh / 2 - 4), f"#{ent.entity_id}")
@@ -968,7 +947,7 @@ class TelemetrySidebar(QScrollArea):
         for idx, ent in enumerate(entities):
             damages = bool(ent.flags & EntityFlags.DAMAGES_KNIGHT)
             status_tag = (
-                "DAMAGING" if damages else f"WARN (Telegraph: {ent.progress:.2f}s)"
+                "DAMAGING" if damages else f"WARN (for {ent.progress:.2f}s)"
             )
 
             # Top-Level Root Item (Summary)
@@ -994,7 +973,7 @@ class TelemetrySidebar(QScrollArea):
                 ]
             )
             c4 = QTreeWidgetItem([f"  Rotation:       {ent.rotation:5.1f}°"])
-            c5 = QTreeWidgetItem([f"  Progress:       {ent.progress:5.2f}s remaining"])
+            c5 = QTreeWidgetItem([f"  Warning for:    {ent.progress:5.2f}s"])
             c6 = QTreeWidgetItem([f"  Health:         {ent.hp} HP"])
 
             flag_desc = []

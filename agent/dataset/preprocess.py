@@ -67,7 +67,8 @@ BOSS_FEATURES = [
     ("boss_invulnerable", "bin"),
     ("boss_facing_knight", "bin"),
 ]
-# One row per entity (hazard, projectile, shockwave), up to max_entities per step, padded and masked by entity_mask.
+# One row per entity (hazard, projectile, minion), up to max_entities per step, padded and masked by entity_mask.
+# progress: seconds since a warning began (0 while damaging).
 ENTITY_FEATURES = [
     ("dx", "cont"),
     ("dy", "cont"),

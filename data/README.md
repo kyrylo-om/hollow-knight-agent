@@ -22,7 +22,7 @@ A team member played boss fights in Hollow Knight with our RecordMod installed. 
 
 The files contain only these numbers. There are no screenshots, no audio, and no game files.
 
-The format (`HKDATA04`) is defined in `mods/CoreMod/Telemetry.cs` and read by `agent/game/protocol.py`.
+The format (`HKDATA05`) is defined in `mods/CoreMod/Telemetry.cs` and read by `agent/game/protocol.py`.
 
 ## Volume
 

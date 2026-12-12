@@ -8,7 +8,7 @@ from __future__ import annotations
 import struct
 import warnings
 from collections.abc import Iterator
-from dataclasses import astuple, dataclass
+from dataclasses import astuple, dataclass, replace
 from enum import IntEnum, IntFlag
 
 
@@ -135,7 +135,9 @@ def flag_names(flags: IntFlag) -> str:
 
 # Struct Formats & Dataclasses
 
-EXPECTED_MAGIC = 0x3430415441444B48  # "HKDATA04" in ASCII little-endian
+# HKDATA05: entities follow CoreMod's EntityCollector; HKDATA04 files share the layout and are converted on read
+EXPECTED_MAGIC = 0x3530415441444B48  # "HKDATA05" in ASCII little-endian
+LEGACY_MAGIC_V4 = 0x3430415441444B48  # "HKDATA04" in ASCII little-endian
 LEGACY_MAGIC_V3 = 0x3330415441444B48  # "HKDATA03" in ASCII little-endian
 
 # 1. EpisodeFileHeader: 40 bytes (<Q 6f BBBB i)
@@ -419,7 +421,7 @@ class EpisodeReader:
 
     @staticmethod
     def _read_header(f, filepath: str) -> tuple[EpisodeHeader, bool]:
-        """Reads the EpisodeHeader and detects HKDATA04 vs legacy HKDATA03."""
+        """Reads the EpisodeHeader and detects the HKDATA04/05 layout vs legacy HKDATA03."""
         magic_bytes = f.read(8)
         if len(magic_bytes) < 8:
             raise ValueError(f"{filepath}: file too small for header: {len(magic_bytes)} bytes")
@@ -455,13 +457,14 @@ class EpisodeReader:
             )
             return header, True
 
-        if magic == EXPECTED_MAGIC:
+        if magic in (EXPECTED_MAGIC, LEGACY_MAGIC_V4):
             rest = f.read(HEADER_STRUCT.size - 8)
             header = EpisodeHeader.unpack(magic_bytes + rest)
             return header, False
 
         raise ValueError(
-            f"{filepath}: bad magic 0x{magic:X} (expected 0x{EXPECTED_MAGIC:X} or 0x{LEGACY_MAGIC_V3:X})"
+            f"{filepath}: bad magic 0x{magic:X} "
+            f"(expected 0x{EXPECTED_MAGIC:X}, 0x{LEGACY_MAGIC_V4:X} or 0x{LEGACY_MAGIC_V3:X})"
         )
 
     @staticmethod
@@ -497,16 +500,69 @@ class EpisodeReader:
             while (frame := EpisodeReader._read_frame(f, filepath, is_legacy)) is not None:
                 frames.append(frame)
 
-            return header, frames
+        if header.magic != EXPECTED_MAGIC:
+            _convert_old_entities(header, frames)
+            header.magic = EXPECTED_MAGIC  # The episode now reads as HKDATA05, also once written back
+        return header, frames
 
     @staticmethod
     def iterate_file(filepath: str) -> Iterator[tuple[EpisodeHeader, Frame]]:
-        """Memory-efficient generator yielding one frame at a time."""
+        """Memory-efficient generator yielding one frame at a time. HKDATA05 only: read older files with read_file."""
         with open(filepath, "rb") as f:
             header, is_legacy = EpisodeReader._read_header(f, filepath)
+            if header.magic != EXPECTED_MAGIC:
+                raise ValueError(f"{filepath}: entities of format 0x{header.magic:X} need read_file to be converted")
 
             while (frame := EpisodeReader._read_frame(f, filepath, is_legacy)) is not None:
                 yield header, frame
+
+
+# CoreMod's EntityCollector.ArenaMargin
+ARENA_MARGIN = 2.0
+
+
+def _convert_old_entities(header: EpisodeHeader, frames: list[Frame]) -> None:
+    """Brings entities recorded before HKDATA05 to EntityCollector's rules, as far as the recorded fields allow.
+
+    Warnings are dropped: they carried an estimated countdown, not the time since the warning began. Hazards out of
+    the arena are dropped. Kinds come from components: health makes a minion, a physics body a projectile (the old
+    rules recorded a velocity only from a physics body), anything else a hazard. Hazards without a physics body get
+    their velocity from their movement since the previous frame, as EntityCollector measures it.
+    """
+    physics = {e.entity_id for frame in frames for e in frame.entities if (e.vx, e.vy) != (0.0, 0.0)}
+    previous: dict[int, tuple[int, float, float]] = {}  # entity id -> (frame id, x, y) of the last kept entity
+
+    for frame in frames:
+        frame_id = frame.header.frame_id
+        kept = []
+        for e in frame.entities:
+            if not e.flags & EntityFlags.DAMAGES_KNIGHT:
+                continue
+            if (
+                e.x + e.bound_width < header.arena_min_x - ARENA_MARGIN
+                or e.x - e.bound_width > header.arena_max_x + ARENA_MARGIN
+                or e.y + e.bound_height < header.arena_min_y - ARENA_MARGIN
+                or e.y - e.bound_height > header.arena_max_y + ARENA_MARGIN
+            ):
+                continue
+
+            vx, vy = e.vx, e.vy
+            last = previous.get(e.entity_id)
+            if e.entity_id not in physics and last is not None and last[0] == frame_id - 1:
+                vx, vy = (e.x - last[1]) / FRAME_DT, (e.y - last[2]) / FRAME_DT
+            flags = e.flags | EntityFlags.FACING_RIGHT if vx > 0.05 else e.flags
+            kind = (
+                EntityType.MINION
+                if e.hp > 0
+                else EntityType.PROJECTILE
+                if e.entity_id in physics
+                else EntityType.HAZARD
+            )
+            kept.append(replace(e, vx=vx, vy=vy, kind=kind, flags=flags, progress=0.0))
+
+        previous = {e.entity_id: (frame_id, e.x, e.y) for e in kept}
+        frame.entities = kept
+        frame.header.entity_count = len(kept)
 
 
 def write_episode(filepath, header: EpisodeHeader, frames: list[Frame]) -> None:

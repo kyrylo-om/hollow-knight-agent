@@ -62,10 +62,10 @@ namespace CoreMod
     public enum EntityType : byte
     {
         Unknown       = 0,
-        Projectile    = 1, // Needle, fireball, spit
-        Hazard        = 2, // Floor spikes, falling rocks (False Knight)
-        Minion        = 3, // Summoned adds / flies
-        Shockwave     = 4, // Ground shockwaves
+        Projectile    = 1, // Moved by a dynamic physics body: needles, fireballs, barrels
+        Hazard        = 2, // Anything else: floor spikes, beams, shockwaves
+        Minion        = 3, // Has health: summoned adds, destructible barbs
+        Shockwave     = 4, // HKDATA04 only (named by the old rules); now Hazard
     }
 
     public enum EpisodeStatus : byte
@@ -102,7 +102,7 @@ namespace CoreMod
     public struct EpisodeFileHeader
     {
         // 8-byte field (Offset 0..7)
-        public ulong Magic;               // 0x3430415441444B48 ("HKDATA04" ASCII little-endian) (8 bytes)
+        public ulong Magic;               // 0x3530415441444B48 ("HKDATA05" ASCII little-endian) (8 bytes)
 
         // 4-byte fields (Offsets 8..31)
         public float ArenaMinX;           // Arena left wall (4 bytes)
@@ -121,7 +121,8 @@ namespace CoreMod
         // Trailing padding field (Offsets 36..39) -> aligns struct to 40 bytes (multiple of 8)
         public int Reserved;              // Alignment padding to 40 bytes (4 bytes)
 
-        public static readonly ulong ExpectedMagic = 0x3430415441444B48; // "HKDATA04"
+        // HKDATA05: entities follow EntityCollector (warnings, kinds from components, transform velocities)
+        public static readonly ulong ExpectedMagic = 0x3530415441444B48; // "HKDATA05"
     }
 
     // =========================================================================
@@ -138,7 +139,7 @@ namespace CoreMod
         public float BoundWidth;          // Half-width (4 bytes)
         public float BoundHeight;         // Half-height (4 bytes)
         public float Rotation;            // Z-rotation angle in degrees (0..360) (4 bytes)
-        public float Progress;            // Seconds remaining until damaging (0 if active/unknown) (4 bytes)
+        public float Progress;            // Seconds since the warning began (0 while damaging) (4 bytes)
 
         // 2-byte fields (4 bytes: Offsets 32..35)
         public short EntityId;            // Unique instance ID (2 bytes)
