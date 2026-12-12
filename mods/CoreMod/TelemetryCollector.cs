@@ -14,6 +14,7 @@ namespace CoreMod
     {
         private static bool _active;
         private static bool _episodeCompleted;
+        private static BossSceneController _scene; // The boss scene of the last tick: a new one is a new fight
         private static uint _frameId;
         private static int _prevKnightHp;
         private static int _prevBossHp;
@@ -50,6 +51,15 @@ namespace CoreMod
                 }
                 _episodeCompleted = false;
                 return;
+            }
+
+            // A boss scene loaded straight over another (Hotkey 5, an agent reset) never leaves Instance null in
+            // between: the new scene's Awake sets it before the old scene's OnDestroy would clear it.
+            if (BossSceneController.Instance != _scene)
+            {
+                _scene = BossSceneController.Instance;
+                EndEpisode();
+                _episodeCompleted = false;
             }
 
             // Once the fight concludes (boss defeated or knight died), stop recording
@@ -103,6 +113,16 @@ namespace CoreMod
         {
             EndEpisode();
             _episodeCompleted = false;
+        }
+
+        /// <summary>
+        /// Ends the fight being recorded because the game is leaving its scene (a boss is entered or reloaded).
+        /// The next fight starts with the next boss scene.
+        /// </summary>
+        public static void EndForSceneChange()
+        {
+            EndEpisode();
+            _episodeCompleted = true;
         }
 
         // =====================================================================

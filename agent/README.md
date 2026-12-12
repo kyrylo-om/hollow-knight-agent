@@ -174,11 +174,13 @@ Every message is `[u8 type][u32 payload length][payload]`, little-endian. The ga
 | 3 `Frames` | game → agent | u32 seq, u32 episode, u8 n, n × (`FrameDataHeader` + its entities) |
 | 4 `EpisodeEnd` | game → agent | u32 episode, u8 `EpisodeStatus` |
 | 5 `Error` | game → agent | u32 seq, u8 code, UTF-8 text |
+| 6 `ResetBlocked` | game → agent | u32 seq of the `Reset`, UTF-8 reason |
 | 16 `Step` | agent → game | u32 seq, u8 n (1..255), n button masks |
 | 17 `Reset` | agent → game | u32 seq, u8 boss id, u8 difficulty |
 
 - **Handshake:** the game sends `Hello` on connect, and the agent answers with its own. A different protocol version or data format gets `Error` and a disconnect.
 - **Reset** enters the boss (after a death or a win, once the game is back in the Hall of Gods). A fight still running ends with `EpisodeEnd` `Aborted`. The reply is `EpisodeStart`, then `Frames` with the reset's seq and the fight's first frame.
+- **ResetBlocked:** a reset also waits while the knight isn't free: on a bench or with the game paused (reported at once), or with its control taken away or input refused (reported after 3 s of game time, since these come and go in normal play). The reason is sent once; the reset starts as soon as the knight is free.
 - **Step** applies mask i on tick i and replies with `Frames` holding those ticks, in order. If the fight ends during the step, the reply stops at the last frame and `EpisodeEnd` follows.
 - **Waiting:** after each reply in a fight, the game blocks until the next `Step` or `Reset`. There is no timeout; closing the socket hands control back to the player.
 - **Fights entered by hand** while an agent is connected also belong to the agent: `EpisodeStart`, then `Frames` with seq 0.

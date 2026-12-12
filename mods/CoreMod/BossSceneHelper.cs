@@ -16,6 +16,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 // -------------------------------------------------------------------------------------------------
 
+using System.Linq;
 using UnityEngine;
 
 namespace CoreMod
@@ -36,6 +37,9 @@ namespace CoreMod
     /// </summary>
     public static class BossSceneHelper
     {
+        // The return gate EnterBoss names; replaced by the statue's own gate once the Hall of Gods has loaded
+        private const string DreamReturnGate = "door_dreamReturn";
+
         private static string _lastBossScene;
         private static BossDifficulty _lastDifficulty;
         private static float _lastReloadTime;
@@ -66,7 +70,7 @@ namespace CoreMod
 
             // Setup dream return target to Hall of Gods
             PlayerData.instance.dreamReturnScene = "GG_Workshop";
-            PlayerData.instance.bossReturnEntryGate = "door_dreamReturn";
+            PlayerData.instance.bossReturnEntryGate = DreamReturnGate;
             // PlayerData.instance.bossStatueTargetLevel = (int)difficulty;
 
             // StaticVariableList.SetValue<string>("bossSceneToLoad", sceneName);
@@ -92,6 +96,7 @@ namespace CoreMod
             hc.enterWithoutInput = true;
             hc.AcceptInput();
 
+            TelemetryCollector.EndForSceneChange();
             gm.BeginSceneTransition(new GameManager.SceneLoadInfo
             {
                 SceneName = sceneName,
@@ -102,6 +107,41 @@ namespace CoreMod
             });
 
             return true;
+        }
+
+        public static void Hook()
+        {
+            On.GameManager.EnterHero += OnEnterHero;
+        }
+
+        public static void Unhook()
+        {
+            On.GameManager.EnterHero -= OnEnterHero;
+        }
+
+        /// <summary>
+        /// After a death or a win the game returns to the Hall of Gods through the gate in bossReturnEntryGate, which a
+        /// statue sets to its own dreamReturnGate (BossChallengeUI.LoadBoss). The hall has no gate named
+        /// <see cref="DreamReturnGate"/>: without one the knight is never placed and the screen stays white.
+        /// </summary>
+        private static void OnEnterHero(On.GameManager.orig_EnterHero orig, GameManager self, bool additiveGateSearch)
+        {
+            if (self.entryGateName == DreamReturnGate && PlayerData.instance.bossReturnEntryGate == DreamReturnGate)
+            {
+                BossStatue statue = Object.FindObjectsOfType<BossStatue>().FirstOrDefault(s =>
+                    s.dreamReturnGate != null &&
+                    (s.bossScene != null && s.bossScene.sceneName == _lastBossScene ||
+                     s.dreamBossScene != null && s.dreamBossScene.sceneName == _lastBossScene));
+                if (statue != null)
+                {
+                    PlayerData.instance.bossReturnEntryGate = statue.dreamReturnGate.name;
+                }
+                else
+                {
+                    Modding.Logger.LogWarn($"[BossSceneHelper] No statue of '{_lastBossScene}' to return to in {self.sceneName}.");
+                }
+            }
+            orig(self, additiveGateSearch);
         }
 
         /// <summary>

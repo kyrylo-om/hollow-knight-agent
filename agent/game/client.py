@@ -12,6 +12,7 @@ While the client is connected, the game owns no time of its own during a fight: 
 
 from __future__ import annotations
 
+import select
 import socket
 import time
 import warnings
@@ -27,6 +28,7 @@ from game.protocol import (
     FRAMES_STRUCT,
     HELLO_STRUCT,
     PROTOCOL_VERSION,
+    RESET_BLOCKED_STRUCT,
     RESET_STRUCT,
     STEP_STRUCT,
     EpisodeHeader,
@@ -40,6 +42,7 @@ from game.protocol import (
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 11451
 MAX_STEP_TICKS = 255
+RESET_HINT_SECONDS = 30.0  # A reset after a win waits for the game's own return to the Hall of Gods first
 
 
 class ProtocolError(Exception):
@@ -110,6 +113,9 @@ class TrainClient:
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.sock = sock
 
+        # The game accepts the connection at once but answers only while the knight is in a scene
+        if not select.select([sock], [], [], 2.0)[0]:
+            print("Waiting for the game's Hello: load a save file if the game is at the main menu...")
         msg_type, payload = self._read()
         if msg_type != MessageType.HELLO or len(payload) != HELLO_STRUCT.size:
             raise ProtocolError(f"Expected Hello from the game, got {msg_type} ({len(payload)} bytes)")
@@ -156,9 +162,18 @@ class TrainClient:
             seq = self._next_seq()
             self._send(MessageType.RESET, RESET_STRUCT.pack(seq, boss_id, difficulty))
 
+        hint_at = None if boss_id is None else time.monotonic() + RESET_HINT_SECONDS
         while True:
+            if hint_at is not None and not select.select([self.sock], [], [], max(hint_at - time.monotonic(), 0))[0]:
+                print(f"No fight after {RESET_HINT_SECONDS:g} s: the game may still be finishing the last fight. "
+                      "If it doesn't start, see ModLog.txt.")
+                hint_at = None
             msg_type, payload = self._read()
-            if msg_type == MessageType.EPISODE_START:
+            if msg_type == MessageType.RESET_BLOCKED:
+                reason = payload[RESET_BLOCKED_STRUCT.size :].decode("utf-8", errors="replace")
+                print(f"The game can't start the fight yet: {reason}")
+                hint_at = None
+            elif msg_type == MessageType.EPISODE_START:
                 (self.episode,) = EPISODE_START_STRUCT.unpack_from(payload)
                 self.header = EpisodeHeader.unpack(payload[EPISODE_START_STRUCT.size :])
                 if self.header.magic != EXPECTED_MAGIC:

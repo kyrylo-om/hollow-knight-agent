@@ -16,7 +16,9 @@ namespace TrainMod
     /// </summary>
     public class AgentSession : ITelemetryConsumer
     {
-        private const int MaxSceneExitWaitFrames = 500; // 10 s of game time; then a reset enters the boss anyway
+        // A reset blocked this long by a state that also comes and goes in normal play (the knight getting up after
+        // the return to the Hall of Gods, a boss's roar) is reported to the agent
+        private const int ReportBlockedAfterFrames = 150; // 3 s of game time
 
         private readonly TcpServer _server;
         private readonly PayloadBuilder _message = new PayloadBuilder();
@@ -43,7 +45,9 @@ namespace TrainMod
         private uint _resetSeq;
         private BossInfo _resetBoss;
         private BossDifficulty _resetDifficulty;
-        private int _resetWaitFrames;
+        private string _resetBlockedReason; // What keeps the reset from starting, counted and reported once
+        private int _resetBlockedFrames;
+        private bool _resetBlockedReported;
 
         // Any fight (owned or not) that ended with a death or a win, while its scene is still loaded
         private EpisodeStatus _lastSeenStatus;
@@ -192,26 +196,71 @@ namespace TrainMod
             _resetSeq = seq;
             _resetBoss = boss;
             _resetDifficulty = (BossDifficulty)difficulty;
-            _resetWaitFrames = 0;
+            _resetBlockedReason = null;
             Modding.Logger.Log($"[TrainMod] Reset requested: {boss.Name} ({_resetDifficulty}).");
         }
 
         /// <summary>
         /// Enters the requested boss once the game can take a scene transition. After a death or a win the game
-        /// returns to the Hall of Gods by itself, so wait for that instead of racing it.
+        /// returns to the Hall of Gods by itself, so wait for that instead of racing it: a boss entered from the old
+        /// scene is followed by that scene's own return (seconds after a win), and the agent's fight never starts.
+        /// Then wait for the knight to finish entering the hall.
         /// </summary>
         private void TryStartReset()
         {
             if (!_resetPending || _resetStarted || !_server.IsConnected) return;
 
             var gm = GameManager.instance;
-            if (gm == null || HeroController.instance == null || gm.IsInSceneTransition) return;
-            if (_fightEndedInScene && ++_resetWaitFrames < MaxSceneExitWaitFrames) return;
+            var hc = HeroController.instance;
+            if (gm == null || hc == null || gm.IsInSceneTransition || _fightEndedInScene) return;
+
+            string blocked = ResetBlockedBy(gm, hc, out bool lasting);
+            if (blocked != null)
+            {
+                ReportResetBlocked(blocked, lasting);
+                return;
+            }
 
             if (BossSceneHelper.EnterBoss(_resetBoss.SceneName, _resetDifficulty))
             {
                 _resetStarted = true;
             }
+        }
+
+        /// <summary>
+        /// Why the knight can't be sent into a fight now, or null. A knight taken from a bench has no gravity in the
+        /// fight: the bench turns it off and turns it back on only when the knight gets up.
+        /// <paramref name="lasting"/>: the state stays until the player acts, so it is reported at once.
+        /// </summary>
+        private static string ResetBlockedBy(GameManager gm, HeroController hc, out bool lasting)
+        {
+            lasting = true;
+            if (gm.gameState == GlobalEnums.GameState.PAUSED) return "the game is paused";
+            if (PlayerData.instance.atBench) return "the knight is sitting on a bench; get up to start the fight";
+
+            lasting = false;
+            if (gm.gameState != GlobalEnums.GameState.PLAYING) return $"the game is not in play ({gm.gameState})";
+            if (hc.controlReqlinquished) return "the game has taken control of the knight (a dialogue, cutscene or menu)";
+            if (!hc.acceptingInput) return "the knight doesn't accept input";
+            return null;
+        }
+
+        private void ReportResetBlocked(string reason, bool lasting)
+        {
+            if (reason != _resetBlockedReason)
+            {
+                _resetBlockedReason = reason;
+                _resetBlockedFrames = 0;
+                _resetBlockedReported = false;
+            }
+            if (_resetBlockedReported || !lasting && ++_resetBlockedFrames < ReportBlockedAfterFrames) return;
+
+            _resetBlockedReported = true;
+            Modding.Logger.Log($"[TrainMod] Reset waits: {reason}.");
+            _message.Clear();
+            _message.WriteUInt32(_resetSeq);
+            _message.WriteText(reason);
+            Send(MessageType.ResetBlocked);
         }
 
         // =====================================================================
@@ -221,6 +270,7 @@ namespace TrainMod
         public void OnEpisodeStart(EpisodeFileHeader header)
         {
             _lastSeenStatus = EpisodeStatus.InProgress;
+            _fightEndedInScene = false; // Fights start in a new scene: the old one is gone
             if (!_server.IsConnected || !_helloDone) return;
             if (_resetPending && !_resetStarted) return; // The pending reset replaces this fight
 
@@ -292,28 +342,32 @@ namespace TrainMod
         }
 
         /// <summary>
-        /// Blocks the main thread (and with it the game) until the agent sends its next Step or Reset.
+        /// Blocks the main thread (and with it the game) until the agent sends its next Step or Reset. A Reset
+        /// answered with an Error (an unknown boss) keeps the fight, so the wait goes on.
         /// </summary>
         private void WaitForAgent()
         {
             _stepLength = 0;
-            if (!_server.ReadMessage(out MessageType type, out byte[] payload, out int length))
+            while (_ownsEpisode && !_framesOpen)
             {
-                OnDisconnected();
-                return;
-            }
+                if (!_server.ReadMessage(out MessageType type, out byte[] payload, out int length))
+                {
+                    OnDisconnected();
+                    return;
+                }
 
-            switch (type)
-            {
-                case MessageType.Step:
-                    ReceiveStep(payload, length);
-                    break;
-                case MessageType.Reset:
-                    ReceiveReset(payload, length);
-                    break;
-                default:
-                    Fail(0, ErrorCode.BadMessage, $"unexpected {type} ({length} bytes) during a fight");
-                    break;
+                switch (type)
+                {
+                    case MessageType.Step:
+                        ReceiveStep(payload, length);
+                        break;
+                    case MessageType.Reset:
+                        ReceiveReset(payload, length);
+                        break;
+                    default:
+                        Fail(0, ErrorCode.BadMessage, $"unexpected {type} ({length} bytes) during a fight");
+                        break;
+                }
             }
         }
 

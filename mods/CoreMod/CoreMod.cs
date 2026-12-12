@@ -53,6 +53,7 @@ namespace CoreMod
         {
             ModHooks.HeroUpdateHook += OnHeroUpdate;
             On.HeroController.FixedUpdate += OnHeroFixedUpdate;
+            BossSceneHelper.Hook();
             if (Settings.FixedClock) GameClock.Enable();
         }
 
@@ -60,6 +61,7 @@ namespace CoreMod
         {
             ModHooks.HeroUpdateHook -= OnHeroUpdate;
             On.HeroController.FixedUpdate -= OnHeroFixedUpdate;
+            BossSceneHelper.Unhook();
             TelemetryCollector.Stop();
             GameClock.Disable();
         }

@@ -151,7 +151,7 @@ assert ENTITY_STRUCT.size == 40
 # Agent protocol (must match mods/TrainMod/Messages.cs). Every message is an envelope
 # [u8 type][u32 payload length] followed by the payload. Message table: agent/README.md.
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 
 
 class MessageType(IntEnum):
@@ -160,6 +160,7 @@ class MessageType(IntEnum):
     FRAMES = 3
     EPISODE_END = 4
     ERROR = 5
+    RESET_BLOCKED = 6  # Game -> agent: why a reset can't start yet; it still waits
     STEP = 16  # Agent -> game
     RESET = 17
 
@@ -177,6 +178,7 @@ EPISODE_START_STRUCT = struct.Struct("<I")  # episode, then the 40-byte EpisodeF
 FRAMES_STRUCT = struct.Struct("<I I B")  # seq, episode, n, then n x (FrameDataHeader + entities)
 EPISODE_END_STRUCT = struct.Struct("<I B")  # episode, EpisodeStatus
 ERROR_STRUCT = struct.Struct("<I B")  # seq, ErrorCode, then UTF-8 text
+RESET_BLOCKED_STRUCT = struct.Struct("<I")  # seq of the Reset, then UTF-8 reason
 STEP_STRUCT = struct.Struct("<I B")  # seq, n, then n button masks (ActionButtons)
 RESET_STRUCT = struct.Struct("<I B B")  # seq, boss id, difficulty
 

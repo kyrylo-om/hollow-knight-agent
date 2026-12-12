@@ -83,13 +83,6 @@ namespace TrainMod
                 }
             }
 
-            // Hotkey 5: Restart boss encounter
-            if (Input.GetKeyDown(KeyCode.Alpha5) || Input.GetKeyDown(KeyCode.Keypad5))
-            {
-                Log("[Hotkey 5] Restarting boss encounter...");
-                BossSceneHelper.ReloadBoss();
-            }
-
             // Hotkey 6: Status check
             if (Input.GetKeyDown(KeyCode.Alpha6) || Input.GetKeyDown(KeyCode.Keypad6))
             {

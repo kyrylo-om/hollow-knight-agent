@@ -10,7 +10,7 @@ namespace TrainMod
     /// </summary>
     public static class Protocol
     {
-        public const ushort Version = 1;
+        public const ushort Version = 2;
         public const int EnvelopeSize = 5;
         public const int MaxPayload = 1 << 20; // Larger lengths mean a broken stream
 
@@ -31,6 +31,7 @@ namespace TrainMod
         Frames = 3,       // reply to Step and Reset
         EpisodeEnd = 4,   // u32 episode, u8 EpisodeStatus
         Error = 5,        // u32 seq, u8 ErrorCode, UTF-8 text
+        ResetBlocked = 6, // u32 seq of the Reset, UTF-8 reason; the reset still waits
 
         // Agent -> game
         Step = 16,
