@@ -49,7 +49,7 @@ Files and folders in `data/` can be given by bare name: `--model false_knight1` 
 
 RecordMod writes one `.bin` file per fight to `Recordings/` in the game's save-data folder. On Linux that is `~/.config/unity3d/Team Cherry/Hollow Knight/Recordings`. RecordMod logs the exact path when it starts. Copy them to `data/recordings/`.
 
-Python reads the current format (`HKDATA05`) and older `HKDATA04`/`HKDATA03` files. Entities in older files follow the old detection rules; `EpisodeReader.read_file` converts them to the current rules as far as the recorded fields allow (see `_convert_old_entities`). Models trained on `HKDATA04` must be retrained.
+Python only reads files of the format version it was written for (`HKDATA05`). Files of any other version are rejected.
 
 ## Inspect a recording
 

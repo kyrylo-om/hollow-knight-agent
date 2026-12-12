@@ -8,7 +8,7 @@ from __future__ import annotations
 import struct
 import warnings
 from collections.abc import Iterator
-from dataclasses import astuple, dataclass, replace
+from dataclasses import astuple, dataclass
 from enum import IntEnum, IntFlag
 
 
@@ -135,17 +135,13 @@ def flag_names(flags: IntFlag) -> str:
 
 # Struct Formats & Dataclasses
 
-# HKDATA05: entities follow CoreMod's EntityCollector; HKDATA04 files share the layout and are converted on read
 EXPECTED_MAGIC = 0x3530415441444B48  # "HKDATA05" in ASCII little-endian
-LEGACY_MAGIC_V4 = 0x3430415441444B48  # "HKDATA04" in ASCII little-endian
-LEGACY_MAGIC_V3 = 0x3330415441444B48  # "HKDATA03" in ASCII little-endian
 
 # 1. EpisodeFileHeader: 40 bytes (<Q 6f BBBB i)
 # Magic (8), ArenaMinX (4), ArenaMaxX (4), ArenaMinY (4), ArenaMaxY (4),
 # KnightBoundWidth (4), KnightBoundHeight (4),
 # BossId (1), BossDifficulty (1), NailDamage (1), MaxHealth (1), Reserved (4)
 HEADER_STRUCT = struct.Struct("<Q 6f BBBB i")
-LEGACY_HEADER_STRUCT = struct.Struct("<Q 4f BBBB i")  # 32 bytes
 
 # 2. FrameDataHeader: 88 bytes
 # Offsets 0..71: I (4) + 9f (36) + 4f (16) + i (4) + 3f (12) = 72B
@@ -153,7 +149,6 @@ LEGACY_HEADER_STRUCT = struct.Struct("<Q 4f BBBB i")  # 32 bytes
 # Offsets 78..85: 8B (8B)
 # Offsets 86..87: H (2B)
 FRAME_STRUCT = struct.Struct("<I 13f i 3f 3H 8B H")
-LEGACY_FRAME_STRUCT = struct.Struct("<I 12f i 3f 3H 8B H")  # 84 bytes
 
 # 3. EntityData: 40 bytes
 # Offsets 0..31: 8f (32B)
@@ -163,9 +158,7 @@ LEGACY_FRAME_STRUCT = struct.Struct("<I 12f i 3f 3H 8B H")  # 84 bytes
 ENTITY_STRUCT = struct.Struct("<8f 2h 2B H")
 
 assert HEADER_STRUCT.size == 40
-assert LEGACY_HEADER_STRUCT.size == 32
 assert FRAME_STRUCT.size == 88
-assert LEGACY_FRAME_STRUCT.size == 84
 assert ENTITY_STRUCT.size == 40
 
 
@@ -322,74 +315,6 @@ class FrameDataHeader:
     def unpack(cls, buffer: bytes) -> FrameDataHeader:
         return cls(*FRAME_STRUCT.unpack_from(buffer))
 
-    @classmethod
-    def unpack_legacy_v3(cls, buffer: bytes) -> FrameDataHeader:
-        (
-            frame_id,
-            kx,
-            ky,
-            kvx,
-            kvy,
-            nail_cd,
-            dash_cd,
-            invuln,
-            focus,
-            bx,
-            by,
-            bvx,
-            bvy,
-            boss_hp,
-            fsm_time,
-            bbw,
-            bbh,
-            k_flags,
-            b_fsm,
-            prev_fsm,
-            khp,
-            kmp,
-            kmp_res,
-            is_done,
-            ent_count,
-            flags,
-            act_pressed,
-            act_held,
-            res,
-        ) = LEGACY_FRAME_STRUCT.unpack(buffer[:84])
-
-        return cls(
-            frame_id=frame_id,
-            knight_x=kx,
-            knight_y=ky,
-            knight_vx=kvx,
-            knight_vy=kvy,
-            nail_cooldown=nail_cd,
-            dash_cooldown=dash_cd,
-            shadow_dash_cooldown=0.0,
-            invuln_remaining=invuln,
-            focus_progress=focus,
-            boss_x=bx,
-            boss_y=by,
-            boss_vx=bvx,
-            boss_vy=bvy,
-            boss_hp=boss_hp,
-            fsm_state_time=fsm_time,
-            boss_bound_width=bbw,
-            boss_bound_height=bbh,
-            knight_flags=KnightFlags(k_flags),
-            boss_fsm_state=b_fsm,
-            prev_fsm_state=prev_fsm,
-            knight_hp=khp,
-            knight_mp=kmp,
-            knight_mp_reserve=kmp_res,
-            is_done=EpisodeStatus(is_done)
-            if is_done in EpisodeStatus._value2member_map_
-            else EpisodeStatus.IN_PROGRESS,
-            entity_count=ent_count,
-            flags=FrameFlags(flags),
-            action_pressed=ActionButtons(act_pressed),
-            action_held=ActionButtons(act_held),
-            reserved=res,
-        )
 
 
 @dataclass
@@ -420,69 +345,27 @@ class EpisodeReader:
     """Reads binary episode recordings saved by RecordMod."""
 
     @staticmethod
-    def _read_header(f, filepath: str) -> tuple[EpisodeHeader, bool]:
-        """Reads the EpisodeHeader and detects the HKDATA04/05 layout vs legacy HKDATA03."""
+    def _read_header(f, filepath: str) -> EpisodeHeader:
         magic_bytes = f.read(8)
         if len(magic_bytes) < 8:
             raise ValueError(f"{filepath}: file too small for header: {len(magic_bytes)} bytes")
 
         magic = struct.unpack("<Q", magic_bytes)[0]
-        if magic == LEGACY_MAGIC_V3:
-            rest = f.read(LEGACY_HEADER_STRUCT.size - 8)
-            (
-                magic,
-                min_x,
-                max_x,
-                min_y,
-                max_y,
-                boss_id,
-                boss_diff,
-                nail_dmg,
-                max_hp,
-                res,
-            ) = LEGACY_HEADER_STRUCT.unpack(magic_bytes + rest)
-            header = EpisodeHeader(
-                magic=magic,
-                arena_min_x=min_x,
-                arena_max_x=max_x,
-                arena_min_y=min_y,
-                arena_max_y=max_y,
-                knight_bound_width=0.6,
-                knight_bound_height=1.0,
-                boss_id=boss_id,
-                boss_difficulty=boss_diff,
-                nail_damage=nail_dmg,
-                max_health=max_hp,
-                reserved=res,
-            )
-            return header, True
-
-        if magic in (EXPECTED_MAGIC, LEGACY_MAGIC_V4):
-            rest = f.read(HEADER_STRUCT.size - 8)
-            header = EpisodeHeader.unpack(magic_bytes + rest)
-            return header, False
-
-        raise ValueError(
-            f"{filepath}: bad magic 0x{magic:X} "
-            f"(expected 0x{EXPECTED_MAGIC:X}, 0x{LEGACY_MAGIC_V4:X} or 0x{LEGACY_MAGIC_V3:X})"
-        )
+        if magic != EXPECTED_MAGIC:
+            raise ValueError(f"{filepath}: bad magic 0x{magic:X} (expected 0x{EXPECTED_MAGIC:X})")
+        return EpisodeHeader.unpack(magic_bytes + f.read(HEADER_STRUCT.size - 8))
 
     @staticmethod
-    def _read_frame(f, filepath: str, is_legacy: bool = False) -> Frame | None:
+    def _read_frame(f, filepath: str) -> Frame | None:
         """Reads one frame; returns None at EOF and drops a truncated final frame with a warning."""
-        frame_size = LEGACY_FRAME_STRUCT.size if is_legacy else FRAME_STRUCT.size
-        frame_bytes = f.read(frame_size)
+        frame_bytes = f.read(FRAME_STRUCT.size)
         if not frame_bytes:
             return None
-        if len(frame_bytes) < frame_size:
+        if len(frame_bytes) < FRAME_STRUCT.size:
             warnings.warn(f"{filepath}: dropped truncated final frame header")
             return None
 
-        fh = (
-            FrameDataHeader.unpack_legacy_v3(frame_bytes)
-            if is_legacy
-            else FrameDataHeader.unpack(frame_bytes)
-        )
+        fh = FrameDataHeader.unpack(frame_bytes)
 
         ent_bytes = f.read(fh.entity_count * ENTITY_STRUCT.size)
         if len(ent_bytes) < fh.entity_count * ENTITY_STRUCT.size:
@@ -494,75 +377,22 @@ class EpisodeReader:
     @staticmethod
     def read_file(filepath: str) -> tuple[EpisodeHeader, list[Frame]]:
         with open(filepath, "rb") as f:
-            header, is_legacy = EpisodeReader._read_header(f, filepath)
+            header = EpisodeReader._read_header(f, filepath)
 
             frames: list[Frame] = []
-            while (frame := EpisodeReader._read_frame(f, filepath, is_legacy)) is not None:
+            while (frame := EpisodeReader._read_frame(f, filepath)) is not None:
                 frames.append(frame)
 
-        if header.magic != EXPECTED_MAGIC:
-            _convert_old_entities(header, frames)
-            header.magic = EXPECTED_MAGIC  # The episode now reads as HKDATA05, also once written back
-        return header, frames
+            return header, frames
 
     @staticmethod
     def iterate_file(filepath: str) -> Iterator[tuple[EpisodeHeader, Frame]]:
-        """Memory-efficient generator yielding one frame at a time. HKDATA05 only: read older files with read_file."""
+        """Memory-efficient generator yielding one frame at a time."""
         with open(filepath, "rb") as f:
-            header, is_legacy = EpisodeReader._read_header(f, filepath)
-            if header.magic != EXPECTED_MAGIC:
-                raise ValueError(f"{filepath}: entities of format 0x{header.magic:X} need read_file to be converted")
+            header = EpisodeReader._read_header(f, filepath)
 
-            while (frame := EpisodeReader._read_frame(f, filepath, is_legacy)) is not None:
+            while (frame := EpisodeReader._read_frame(f, filepath)) is not None:
                 yield header, frame
-
-
-# CoreMod's EntityCollector.ArenaMargin
-ARENA_MARGIN = 2.0
-
-
-def _convert_old_entities(header: EpisodeHeader, frames: list[Frame]) -> None:
-    """Brings entities recorded before HKDATA05 to EntityCollector's rules, as far as the recorded fields allow.
-
-    Warnings are dropped: they carried an estimated countdown, not the time since the warning began. Hazards out of
-    the arena are dropped. Kinds come from components: health makes a minion, a physics body a projectile (the old
-    rules recorded a velocity only from a physics body), anything else a hazard. Hazards without a physics body get
-    their velocity from their movement since the previous frame, as EntityCollector measures it.
-    """
-    physics = {e.entity_id for frame in frames for e in frame.entities if (e.vx, e.vy) != (0.0, 0.0)}
-    previous: dict[int, tuple[int, float, float]] = {}  # entity id -> (frame id, x, y) of the last kept entity
-
-    for frame in frames:
-        frame_id = frame.header.frame_id
-        kept = []
-        for e in frame.entities:
-            if not e.flags & EntityFlags.DAMAGES_KNIGHT:
-                continue
-            if (
-                e.x + e.bound_width < header.arena_min_x - ARENA_MARGIN
-                or e.x - e.bound_width > header.arena_max_x + ARENA_MARGIN
-                or e.y + e.bound_height < header.arena_min_y - ARENA_MARGIN
-                or e.y - e.bound_height > header.arena_max_y + ARENA_MARGIN
-            ):
-                continue
-
-            vx, vy = e.vx, e.vy
-            last = previous.get(e.entity_id)
-            if e.entity_id not in physics and last is not None and last[0] == frame_id - 1:
-                vx, vy = (e.x - last[1]) / FRAME_DT, (e.y - last[2]) / FRAME_DT
-            flags = e.flags | EntityFlags.FACING_RIGHT if vx > 0.05 else e.flags
-            kind = (
-                EntityType.MINION
-                if e.hp > 0
-                else EntityType.PROJECTILE
-                if e.entity_id in physics
-                else EntityType.HAZARD
-            )
-            kept.append(replace(e, vx=vx, vy=vy, kind=kind, flags=flags, progress=0.0))
-
-        previous = {e.entity_id: (frame_id, e.x, e.y) for e in kept}
-        frame.entities = kept
-        frame.header.entity_count = len(kept)
 
 
 def write_episode(filepath, header: EpisodeHeader, frames: list[Frame]) -> None:
