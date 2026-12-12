@@ -2641,6 +2641,10 @@ MIRROR_STATE_PAIRS: dict[int, list[tuple[str, str]]] = {
         ("Stun L", "Stun R"),
         ("Stun Hit L", "Stun Hit R"),
     ],
+    41: [  # Pure Vessel
+        ("L Wave", "R Wave"),
+        ("Focus L", "Focus R"),
+    ],
 }
 
 
