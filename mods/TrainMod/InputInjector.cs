@@ -55,7 +55,7 @@ namespace TrainMod
                 bool jump = (action & ActionButtons.Jump) != 0;
                 bool attack = (action & ActionButtons.Attack) != 0;
                 bool dash = (action & ActionButtons.Dash) != 0;
-                bool cast = (action & ActionButtons.CastFocus) != 0;
+                bool quickCast = (action & ActionButtons.QuickCast) != 0;
                 bool left = (action & ActionButtons.Left) != 0;
                 bool right = (action & ActionButtons.Right) != 0;
                 bool up = (action & ActionButtons.Up) != 0;
@@ -64,8 +64,7 @@ namespace TrainMod
                 a.jump.CommitWithState(jump, tick, dt);
                 a.attack.CommitWithState(attack, tick, dt);
                 a.dash.CommitWithState(dash, tick, dt);
-                a.cast.CommitWithState(cast, tick, dt);
-                a.focus.CommitWithState(cast, tick, dt);
+                a.quickCast.CommitWithState(quickCast, tick, dt);
                 a.left.CommitWithState(left, tick, dt);
                 a.right.CommitWithState(right, tick, dt);
                 a.up.CommitWithState(up, tick, dt);
@@ -99,8 +98,7 @@ namespace TrainMod
                 a.jump.CommitWithState(false, tick, dt);
                 a.attack.CommitWithState(false, tick, dt);
                 a.dash.CommitWithState(false, tick, dt);
-                a.cast.CommitWithState(false, tick, dt);
-                a.focus.CommitWithState(false, tick, dt);
+                a.quickCast.CommitWithState(false, tick, dt);
                 a.left.CommitWithState(false, tick, dt);
                 a.right.CommitWithState(false, tick, dt);
                 a.up.CommitWithState(false, tick, dt);
@@ -153,7 +151,7 @@ namespace TrainMod
             if (inputHandler == null || inputHandler.inputActions == null) return false;
 
             var a = inputHandler.inputActions;
-            return action == a.jump || action == a.attack || action == a.dash || action == a.cast || action == a.focus ||
+            return action == a.jump || action == a.attack || action == a.dash || action == a.quickCast ||
                    action == a.left || action == a.right || action == a.up || action == a.down;
         }
     }

@@ -52,6 +52,8 @@ KNIGHT_FEATURES = [
     ("can_dash", "bin"),
     ("can_double_jump", "bin"),
     ("is_recoiling", "bin"),
+    ("can_cast", "bin"),
+    ("is_casting", "bin"),
     ("knight_facing_boss", "bin"),
 ]
 BOSS_FEATURES = [
@@ -114,6 +116,7 @@ FRAME_FIELDS = {
     "knight_flags": np.int64,
     "boss_fsm_state": np.int64,
     "knight_hp": np.int64,
+    "knight_mp": np.int64,
     "is_done": np.int64,
     "flags": np.int64,
     "action_pressed": np.int64,
@@ -121,6 +124,7 @@ FRAME_FIELDS = {
 }
 
 STD_FLOOR = 1e-6
+SPELL_COST = 33  # Soul per spell without Spell Twister
 
 _KNIGHT = {name: i for i, (name, _) in enumerate(KNIGHT_FEATURES)}
 _BOSS = {name: i for i, (name, _) in enumerate(BOSS_FEATURES)}
@@ -225,6 +229,8 @@ def _observe(
         _bit(kf, KnightFlags.CAN_DASH),
         _bit(kf, KnightFlags.CAN_DOUBLE_JUMP),
         _bit(kf, KnightFlags.IS_RECOILING),
+        _bit(kf, KnightFlags.CAN_CAST),
+        _bit(kf, KnightFlags.IS_CASTING),
         np.where(knight_right, dx >= 0, dx <= 0),
     ]
     boss = [
@@ -307,6 +313,10 @@ class Preprocessor:
 
         cols = _columns([frame.header for frame in frames])
         entities = [frame.entities for frame in frames]
+
+        if not _bit(cols["knight_flags"], KnightFlags.CAN_CAST).any():
+            # Recorded before CanCast existed: approximate it from soul alone
+            cols["knight_flags"] |= np.where(cols["knight_mp"] >= SPELL_COST, int(KnightFlags.CAN_CAST), 0)
 
         gaps = np.flatnonzero(np.diff(cols["frame_id"]) != 1)
         if gaps.size:

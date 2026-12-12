@@ -663,10 +663,14 @@ namespace CoreMod
             if (s.recoiling)                           flags |= KnightFlags.IsRecoiling;
             if (s.attacking)                           flags |= KnightFlags.IsAttacking;
             if (s.shadowDashing)                       flags |= KnightFlags.IsShadowDashing;
-            // TODO: IsCasting (derive from hc.spellControl FSM)
+            if (hc.controlReqlinquished)               flags |= KnightFlags.IsCasting;
+            if (hc.CanCast() && pd.MPCharge >= SpellCost(pd)) flags |= KnightFlags.CanCast;
 
             return flags;
         }
+
+        // Spell Twister (charm 33) lowers a spell's soul cost from 33 to 24
+        private static int SpellCost(PlayerData pd) => pd.equippedCharm_33 ? 24 : 33;
 
         private static void FillBoss(ref FrameDataHeader f)
         {
@@ -790,7 +794,7 @@ namespace CoreMod
             if (a.jump.IsPressed)   b |= ActionButtons.Jump;
             if (a.attack.IsPressed) b |= ActionButtons.Attack;
             if (a.dash.IsPressed)   b |= ActionButtons.Dash;
-            if (a.cast.IsPressed)   b |= ActionButtons.CastFocus;
+            if (a.quickCast.IsPressed) b |= ActionButtons.QuickCast;
             if (a.left.IsPressed)   b |= ActionButtons.Left;
             if (a.right.IsPressed)  b |= ActionButtons.Right;
             if (a.up.IsPressed)     b |= ActionButtons.Up;
@@ -804,7 +808,7 @@ namespace CoreMod
             if (a.jump.WasPressed)   b |= ActionButtons.Jump;
             if (a.attack.WasPressed) b |= ActionButtons.Attack;
             if (a.dash.WasPressed)   b |= ActionButtons.Dash;
-            if (a.cast.WasPressed)   b |= ActionButtons.CastFocus;
+            if (a.quickCast.WasPressed) b |= ActionButtons.QuickCast;
             if (a.left.WasPressed)   b |= ActionButtons.Left;
             if (a.right.WasPressed)  b |= ActionButtons.Right;
             if (a.up.WasPressed)     b |= ActionButtons.Up;

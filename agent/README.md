@@ -102,7 +102,7 @@ It writes a model folder (see [Policies and model folders](#policies-and-model-f
 
 Labels describe the K ticks after the observed frame (frames t+1..t+K): frame t's own input was read before frame t was captured, and live, the first action sent after frame t drives tick t+1.
 
-The policy outputs Jump, Attack and Dash as separate yes/no predictions. Horizontal movement is one of none/left/right, and vertical one of none/up/down. A button counts as held when it was held for at least half of the 4-tick window. CastFocus is not used.
+The policy outputs Jump, Attack, Dash and QuickCast as separate yes/no predictions. Horizontal movement is one of none/left/right, and vertical one of none/up/down. A button counts as held when it was held for at least half of the 4-tick window; QuickCast counts when it was pressed at all in the window. Focus is not used.
 
 ## Policies and model folders
 

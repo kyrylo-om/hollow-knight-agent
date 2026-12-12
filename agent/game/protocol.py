@@ -18,7 +18,7 @@ class ActionButtons(IntFlag):
     JUMP = 1 << 0
     ATTACK = 1 << 1
     DASH = 1 << 2
-    CAST_FOCUS = 1 << 3
+    QUICK_CAST = 1 << 3
     LEFT = 1 << 4
     RIGHT = 1 << 5
     UP = 1 << 6
@@ -40,6 +40,7 @@ class KnightFlags(IntFlag):
     IS_ATTACKING = 1 << 10
     IS_CASTING = 1 << 11
     IS_SHADOW_DASHING = 1 << 12
+    CAN_CAST = 1 << 13
 
 
 class FrameFlags(IntFlag):

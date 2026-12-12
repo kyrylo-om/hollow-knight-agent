@@ -13,7 +13,7 @@ namespace CoreMod
         Jump      = 1 << 0,
         Attack    = 1 << 1,
         Dash      = 1 << 2,
-        CastFocus = 1 << 3, // Tap to cast (with Up/Down for other spells); hold to focus
+        QuickCast = 1 << 3, // Quick cast button (with Up/Down for other spells); never focuses
         Left      = 1 << 4,
         Right     = 1 << 5,
         Up        = 1 << 6,
@@ -38,8 +38,9 @@ namespace CoreMod
         IsFocusing      = 1 << 8,  // True if channeling heal (immobilized)
         IsRecoiling     = 1 << 9,  // True if in hitstun / pogo bounce
         IsAttacking     = 1 << 10, // True during active nail swing frames
-        IsCasting       = 1 << 11, // True during spell cast animation
-        IsShadowDashing = 1 << 12
+        IsCasting       = 1 << 11, // True while the game has taken control from the knight (spell casts)
+        IsShadowDashing = 1 << 12,
+        CanCast         = 1 << 13  // True if a spell can be cast now and there is soul for it
     }
 
     /// <summary>

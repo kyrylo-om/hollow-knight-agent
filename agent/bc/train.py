@@ -4,6 +4,7 @@ Behavioral cloning on preprocessed recordings (train.npz / val.npz from dataset/
 
 The policy (policy/model.py) is trained on targets taken from label_held_frac:
   - Jump, Attack, Dash: yes = held for at least HOLD_THRESHOLD of the window
+  - QuickCast: yes = pressed in the window (from label_pressed), as a tap is often shorter than that
   - horizontal: none / left / right, vertical: none / up / down
 
 Usage:
@@ -41,9 +42,11 @@ def _col(flag: ActionButtons) -> int:
 # =============================================================================
 
 
-def make_targets(held_frac: np.ndarray) -> dict[str, np.ndarray]:
-    """(N, 8) label_held_frac -> button targets (N, 3) float and one (N,) class index per axis."""
-    targets = {"buttons": (held_frac[:, [_col(b) for b in BUTTONS]] >= HOLD_THRESHOLD).astype(np.float32)}
+def make_targets(held_frac: np.ndarray, pressed: np.ndarray) -> dict[str, np.ndarray]:
+    """(N, 8) label_held_frac and label_pressed -> button targets (N, 4) float and one (N,) class index per axis."""
+    buttons = held_frac[:, [_col(b) for b in BUTTONS]] >= HOLD_THRESHOLD
+    buttons[:, BUTTONS.index(ActionButtons.QUICK_CAST)] = pressed[:, _col(ActionButtons.QUICK_CAST)]
+    targets = {"buttons": buttons.astype(np.float32)}
     for axis, (first, second) in AXES.items():
         a, b = held_frac[:, _col(first)], held_frac[:, _col(second)]
         classes = np.zeros(len(held_frac), dtype=np.int64)
@@ -73,7 +76,7 @@ def load_split(
     if not data.files:
         return None
     inputs = tuple(torch.from_numpy(part).to(device) for part in policy_input(data))
-    targets = {key: torch.from_numpy(value).to(device) for key, value in make_targets(data["label_held_frac"]).items()}
+    targets = {key: torch.from_numpy(value).to(device) for key, value in make_targets(data["label_held_frac"], data["label_pressed"]).items()}
     return inputs, targets
 
 
@@ -122,10 +125,10 @@ def _fmt(value: float | None) -> str:
 
 def print_metrics(name: str, m: dict) -> None:
     print(f"\n{name}: {m['steps']} steps, loss {m['loss']:.4f}")
-    print(f"  {'button':<8} {'rate':>6} {'prec':>6} {'recall':>6} {'acc':>6}")
+    print(f"  {'button':<10} {'rate':>6} {'prec':>6} {'recall':>6} {'acc':>6}")
     for button in BUTTONS:
         b = m[button.name.lower()]
-        print(f"  {button.name.lower():<8} {_fmt(b['base_rate']):>6} {_fmt(b['precision']):>6} "
+        print(f"  {button.name.lower():<10} {_fmt(b['base_rate']):>6} {_fmt(b['precision']):>6} "
               f"{_fmt(b['recall']):>6} {_fmt(b['accuracy']):>6}")
     for axis, (first, second) in AXES.items():
         a = m[axis]

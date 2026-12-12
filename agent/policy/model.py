@@ -51,7 +51,7 @@ class Policy(nn.Module):
         self.axes = nn.ModuleDict({axis: nn.Linear(width, 3) for axis in AXES})
 
     def forward(self, x: torch.Tensor, entities: torch.Tensor, mask: torch.Tensor) -> dict[str, torch.Tensor]:
-        """x (N, D), entities (N, K, F), mask (N, K) bool. Logits: buttons (N, 3), and (N, 3) per axis."""
+        """x (N, D), entities (N, K, F), mask (N, K) bool. Logits: buttons (N, 4), and (N, 3) per axis."""
         # phi ends in a ReLU, so zeroed padding never wins the max, and a step without entities pools to zeros
         h = self.phi(entities) * mask.unsqueeze(-1)
         count = mask.sum(dim=1, keepdim=True).clamp(min=1)

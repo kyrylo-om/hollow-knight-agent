@@ -1,11 +1,11 @@
 """
 Action layout of the policy, and how its outputs become per-tick button masks for game/env.py.
 
-Outputs (CastFocus is not used: no focus or spells):
-  - Jump, Attack, Dash: one yes/no logit each
+Outputs (no focus: the cast button is quick cast):
+  - Jump, Attack, Dash, QuickCast: one yes/no logit each
   - horizontal: none / left / right, vertical: none / up / down (3 logits each)
 
-A decision covers one step of K ticks. Attack and dash act on a new press, so they are pressed for the first
+A decision covers one step of K ticks. Attack, dash and quick cast act on a new press, so they are pressed for the first
 PRESS_TICKS ticks and released after; a policy that keeps choosing attack then swings every step instead of once.
 Movement and jump are held all K ticks.
 """
@@ -17,14 +17,14 @@ import torch
 
 from game.protocol import ActionButtons
 
-BUTTONS = (ActionButtons.JUMP, ActionButtons.ATTACK, ActionButtons.DASH)
+BUTTONS = (ActionButtons.JUMP, ActionButtons.ATTACK, ActionButtons.DASH, ActionButtons.QUICK_CAST)
 AXES = {  # Classes: 0 = neither, 1 = first button, 2 = second button
     "horizontal": (ActionButtons.LEFT, ActionButtons.RIGHT),
     "vertical": (ActionButtons.UP, ActionButtons.DOWN),
 }
 
-PRESS_TICKS = 2  # Ticks attack and dash stay pressed at the start of a step
-PULSED = ActionButtons.ATTACK | ActionButtons.DASH
+PRESS_TICKS = 2  # Ticks pulsed buttons stay pressed at the start of a step
+PULSED = ActionButtons.ATTACK | ActionButtons.DASH | ActionButtons.QUICK_CAST
 
 
 def output_layout() -> dict[str, list[str]]:
@@ -36,7 +36,7 @@ def output_layout() -> dict[str, list[str]]:
 
 
 def probabilities(outputs: dict[str, torch.Tensor]) -> dict[str, np.ndarray]:
-    """Policy outputs -> buttons (N, 3) probability each is pressed, and (N, 3) class probabilities per axis."""
+    """Policy outputs -> buttons (N, 4) probability each is pressed, and (N, 3) class probabilities per axis."""
     return {
         "buttons": torch.sigmoid(outputs["buttons"]).cpu().numpy(),
         **{axis: torch.softmax(outputs[axis], dim=-1).cpu().numpy() for axis in AXES},

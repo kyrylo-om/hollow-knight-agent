@@ -124,7 +124,7 @@ ACTION_NAMES = [
     "JUMP",
     "ATTACK",
     "DASH",
-    "CAST_FOCUS",
+    "QUICK_CAST",
     "LEFT",
     "RIGHT",
     "UP",
@@ -157,13 +157,13 @@ class PreprocessedStep:
     outcome: int
 
     # Features (normalized / as stored)
-    obs_knight: np.ndarray  # (14,)
+    obs_knight: np.ndarray  # (16,)
     obs_boss: np.ndarray  # (9,)
     obs_fsm: np.ndarray  # (128,)
     obs_critic_extra: np.ndarray  # (2,)
 
     # Unscaled physical features (for 2D spatial rendering)
-    unscaled_knight: np.ndarray  # (14,)
+    unscaled_knight: np.ndarray  # (16,)
     unscaled_boss: np.ndarray  # (9,)
 
     # Targets & Auxiliaries
@@ -1102,7 +1102,7 @@ class PreprocessedSidebar(QScrollArea):
         self.tree.clear()
 
         # Knight features item
-        k_item = QTreeWidgetItem(self.tree, ["obs_knight (14)", "", ""])
+        k_item = QTreeWidgetItem(self.tree, ["obs_knight (16)", "", ""])
         k_item.setExpanded(True)
         for i, (name, _) in enumerate(KNIGHT_FEATURES):
             raw_val = f"{step.unscaled_knight[i]:.3f}"
