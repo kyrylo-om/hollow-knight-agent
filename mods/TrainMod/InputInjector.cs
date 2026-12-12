@@ -6,6 +6,9 @@ namespace TrainMod
     /// <summary>
     /// Injects synthetic controller actions into Hollow Knight's HeroActions and HeroController.
     /// Intercepts LookForInput to override directional axes and commits button states to InControl.
+    /// While injecting, InControl's own update skips the agent's actions, which would otherwise take the keyboard's
+    /// state between the tick that sets them and the knight's Update that reads them. Every other action (pause,
+    /// menus) keeps reading the keyboard, and with the game paused the agent's actions do too (menu navigation).
     /// </summary>
     public static class InputInjector
     {
@@ -18,6 +21,7 @@ namespace TrainMod
         {
             if (_isHooked) return;
             On.HeroController.LookForInput += OnLookForInput;
+            On.InControl.PlayerAction.Update += OnPlayerActionUpdate;
             _isHooked = true;
         }
 
@@ -25,6 +29,7 @@ namespace TrainMod
         {
             if (!_isHooked) return;
             On.HeroController.LookForInput -= OnLookForInput;
+            On.InControl.PlayerAction.Update -= OnPlayerActionUpdate;
             _isHooked = false;
             Reset();
         }
@@ -41,7 +46,7 @@ namespace TrainMod
             if (inputHandler != null && inputHandler.inputActions != null)
             {
                 var a = inputHandler.inputActions;
-                ulong tick = (ulong)Time.frameCount;
+                ulong tick = InControl.InputManager.CurrentTick; // InControl throws on a tick older than its last one
                 float dt = Time.fixedDeltaTime;
 
                 bool jump = (action & ActionButtons.Jump) != 0;
@@ -85,7 +90,7 @@ namespace TrainMod
             if (inputHandler != null && inputHandler.inputActions != null)
             {
                 var a = inputHandler.inputActions;
-                ulong tick = (ulong)Time.frameCount;
+                ulong tick = InControl.InputManager.CurrentTick; // InControl throws on a tick older than its last one
                 float dt = Time.fixedDeltaTime;
 
                 a.jump.CommitWithState(false, tick, dt);
@@ -116,6 +121,30 @@ namespace TrainMod
                 self.move_input = (_currentAction.HasFlag(ActionButtons.Right) ? 1f : 0f) - (_currentAction.HasFlag(ActionButtons.Left) ? 1f : 0f);
                 self.vertical_input = (_currentAction.HasFlag(ActionButtons.Up) ? 1f : 0f) - (_currentAction.HasFlag(ActionButtons.Down) ? 1f : 0f);
             }
+        }
+
+        private static void OnPlayerActionUpdate(On.InControl.PlayerAction.orig_Update orig, InControl.PlayerAction self,
+            ulong updateTick, float deltaTime, InControl.InputDevice device)
+        {
+            if (IsInjecting && !IsPaused() && IsAgentAction(self)) return;
+            orig(self, updateTick, deltaTime, device);
+        }
+
+        private static bool IsPaused()
+        {
+            var gm = GameManager.instance;
+            return gm != null && gm.gameState == GlobalEnums.GameState.PAUSED;
+        }
+
+        /// <summary>The actions <see cref="ApplyAction"/> commits.</summary>
+        private static bool IsAgentAction(InControl.PlayerAction action)
+        {
+            var inputHandler = InputHandler.Instance;
+            if (inputHandler == null || inputHandler.inputActions == null) return false;
+
+            var a = inputHandler.inputActions;
+            return action == a.jump || action == a.attack || action == a.dash || action == a.cast || action == a.focus ||
+                   action == a.left || action == a.right || action == a.up || action == a.down;
         }
     }
 }
