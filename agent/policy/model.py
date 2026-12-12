@@ -38,6 +38,14 @@ def _mlp(width: int, hidden: list[int]) -> tuple[nn.Sequential, int]:
     return nn.Sequential(*layers), width
 
 
+def pool_entities(phi: nn.Module, entities: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """DeepSets summary (N, 2 * embed) of entities (N, K, F) with mask (N, K): max and mean of phi over real ones."""
+    # phi ends in a ReLU, so zeroed padding never wins the max, and a step without entities pools to zeros
+    h = phi(entities) * mask.unsqueeze(-1)
+    count = mask.sum(dim=1, keepdim=True).clamp(min=1)
+    return torch.cat([h.amax(dim=1), h.sum(dim=1) / count], dim=-1)
+
+
 class Policy(nn.Module):
     def __init__(self, input_dim: int, entity_dim: int, hidden: list[int], entity_hidden: list[int]):
         super().__init__()
@@ -52,11 +60,7 @@ class Policy(nn.Module):
 
     def forward(self, x: torch.Tensor, entities: torch.Tensor, mask: torch.Tensor) -> dict[str, torch.Tensor]:
         """x (N, D), entities (N, K, F), mask (N, K) bool. Logits: buttons (N, 4), and (N, 3) per axis."""
-        # phi ends in a ReLU, so zeroed padding never wins the max, and a step without entities pools to zeros
-        h = self.phi(entities) * mask.unsqueeze(-1)
-        count = mask.sum(dim=1, keepdim=True).clamp(min=1)
-        pooled = torch.cat([h.amax(dim=1), h.sum(dim=1) / count], dim=-1)
-        z = self.body(torch.cat([x, pooled], dim=-1))
+        z = self.body(torch.cat([x, pool_entities(self.phi, entities, mask)], dim=-1))
         return {"buttons": self.buttons(z), **{axis: head(z) for axis, head in self.axes.items()}}
 
     def config(self) -> dict:

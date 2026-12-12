@@ -1,6 +1,6 @@
 # agent
 
-Python side of the project: inspect RecordMod recordings and turn them into training arrays, train a policy (behavioral cloning (BC) now, PPO fine-tuning later), and play it against the game live through TrainMod.
+Python side of the project: inspect RecordMod recordings and turn them into training arrays, train a policy (behavioral cloning (BC), then PPO fine-tuning), and play it against the game live through TrainMod.
 
 ## Setup
 
@@ -20,6 +20,7 @@ pip install -e .
 | `hk-inspect` | `dataset/inspect.py` |
 | `hk-preprocess` | `dataset/preprocess.py` |
 | `hk-bc-train` | `bc/train.py` |
+| `hk-ppo-train` | `ppo/train.py` |
 | `hk-run` | `run.py` |
 | `hk-viz` | `tools/visualizer.py` |
 | `hk-viz-preprocessed` | `tools/visualizer_preprocessed.py` |
@@ -36,11 +37,12 @@ Files and folders in `data/` can be given by bare name: `--model false_knight1` 
 | `agent/dataset/` | Recordings → training arrays; recording inspection |
 | `agent/policy/` | The policy, whichever stage trains it: network, action layout, model folders, `Actor` |
 | `agent/bc/` | Behavioral cloning training |
+| `agent/ppo/` | PPO fine-tuning against the game |
 | `agent/run.py` | Plays any trained policy against the game |
 | `agent/tools/` | Visualizers |
 | `data/recordings/` | Raw `.bin` recordings (the only data that can't be regenerated) |
 | `data/processed/<name>/` | `hk-preprocess` output |
-| `data/models/<name>/` | Model folders: `hk-bc-train` output (later also PPO's) |
+| `data/models/<name>/` | Model folders: `hk-bc-train` and `hk-ppo-train` output |
 | `data/runs/<model>/<date_time>/` | `hk-run` output: recorded evaluation fights |
 
 `data/` is at the repository root and is not tracked by git, except `data/README.md`, which describes the data.
@@ -104,9 +106,52 @@ Labels describe the K ticks after the observed frame (frames t+1..t+K): frame t'
 
 The policy outputs Jump, Attack, Dash and QuickCast as separate yes/no predictions. Horizontal movement is one of none/left/right, and vertical one of none/up/down. A button counts as held when it was held for at least half of the 4-tick window; QuickCast counts when it was pressed at all in the window. Focus is not used.
 
+## Fine-tune with PPO
+
+```
+hk-ppo-train --bc bc_fk --out ppo_fk --hours 8      # data/models/bc_fk -> data/models/ppo_fk
+hk-ppo-train --out ppo_fk --resume --hours 2        # continue it
+```
+
+It plays the BC policy's boss through TrainMod (as `hk-run` does: start the game, load a save, turn rendering off with 0) and fine-tunes the policy with PPO. Each iteration plays whole fights with sampled actions until it has `--steps-per-iter` decisions, then updates:
+
+- **Critic:** a separate network on the policy's input plus `obs_critic_extra` (HP fractions). It starts untrained, so the first `--critic-warmup` iterations train only the critic and leave the actor as BC made it.
+- **Actor:** clipped PPO plus `--kl-bc` times the KL divergence from the BC policy, which keeps it from drifting far from the demonstrations.
+- **Reward:** the environment's (boss damage dealt minus masks lost, see below) plus `--win-bonus` on the last step of a won fight. A fight cut off after `--max-seconds` is bootstrapped from the critic, not counted as ended.
+
+| Option | Default | |
+|---|---|---|
+| `--hours` | 8 | Stops after this much wall time, saving everything |
+| `--steps-per-iter` | 4096 | Decisions per iteration (about 6 fights) |
+| `--epochs`, `--minibatch` | 4, 512 | PPO passes over each iteration's decisions |
+| `--lr-actor`, `--lr-critic` | 2e-5, 3e-4 | |
+| `--clip` | 0.1 | PPO ratio clip |
+| `--critic-warmup` | 5 | Iterations that train only the critic |
+| `--kl-bc` | 0.05 | Weight of the KL to the BC policy |
+| `--gamma`, `--gae-lambda` | 0.99, 0.95 | |
+| `--win-bonus` | 1.0 | |
+| `--max-seconds` | 120 | Game time before a fight is cut off |
+| `--save-every` | 25 | Iterations between actor snapshots |
+
+Ctrl+C finishes the current fight, updates on the iteration's fights so far, saves and stops (a second Ctrl+C stops at once). `--resume` continues from the last saved iteration with the settings in `config.json`; only `--hours`, `--host` and `--port` come from the command line. A fight lost to a dropped connection is discarded, and the script reconnects. It refuses an `--out` that already holds a run unless `--resume` is given.
+
+`--out` is a model folder: `hk-run --model ppo_fk` plays the latest policy, and `hk-run --model ppo_fk/checkpoints/ppo_fk_it0100` a snapshot.
+
+| Output | Contents |
+|---|---|
+| `policy.pt`, `preprocessor.json` | Latest actor; the BC model's `preprocessor.json`, unchanged |
+| `config.json` | Settings, BC model, boss, game clock, git commit, start time, and one entry per `--resume` |
+| `fights.csv` | One row per training fight: `run.py`'s columns (below) plus `iteration`, `total_steps` (decisions so far), `wall_hours` and `return` (summed reward). These fights use sampled actions. |
+| `updates.csv` | One row per iteration: `actor_frozen` (critic warm-up), `policy_loss`, `value_loss`, `entropy`, `kl_bc` (KL from the BC policy after the update), `approx_kl` (from before the update), `clip_frac`, `explained_variance` (of the returns by the critic), `steps_per_sec`, `update_seconds` |
+| `fights/NNNNN.bin` | Every tick of every training fight in RecordMod's format |
+| `checkpoints/<out>_itNNNN/` | Actor snapshot every `--save-every` iterations, a model folder each |
+| `ppo_state.pt` | Actor, critic, optimizers, counters and RNG states, for `--resume` |
+
+An iteration's fights and rows are written only once its update is done, so a stopped run leaves no half iteration.
+
 ## Policies and model folders
 
-There is one policy network (`policy/model.py`). BC trains it from demonstrations, and PPO will fine-tune the same network, so everything except training is shared:
+There is one policy network (`policy/model.py`). BC trains it from demonstrations, and PPO fine-tunes the same network, so everything except training is shared:
 
 | File | Shared part |
 |---|---|
@@ -115,7 +160,7 @@ There is one policy network (`policy/model.py`). BC trains it from demonstration
 | `policy/checkpoint.py` | Model folders: `save_policy`, `load_policy`, `load_preprocessor` |
 | `policy/actor.py` | `Actor`: turns a fight's frames into per-tick button masks |
 
-A model folder holds `policy.pt` and `preprocessor.json`. A training stage may add its own files next to them (PPO's critic and optimizer state); readers of the policy ignore them. A stage that continues from another model, as PPO will from BC, copies that model's `preprocessor.json` unchanged: refitting the scaler would shift every input the policy learned on.
+A model folder holds `policy.pt` and `preprocessor.json`. A training stage may add its own files next to them (PPO's critic and optimizer state); readers of the policy ignore them. A stage that continues from another model, as PPO does from BC, copies that model's `preprocessor.json` unchanged: refitting the scaler would shift every input the policy learned on.
 
 Every loop that plays fights goes through `Actor`, so evaluation and training use the same features, decision interval and button timing:
 
@@ -201,6 +246,7 @@ Every message is `[u8 type][u32 payload length][payload]`, little-endian. The ga
 | `policy/checkpoint.py` | Model folders: saving and loading a policy |
 | `policy/actor.py` | Plays a policy: frames in, button masks out |
 | `bc/train.py` | BC training |
+| `ppo/train.py` | PPO fine-tuning |
 | `run.py` | Plays any trained policy against the game and reports the win rate |
 | `paths.py` | Locations in `data/`, and the lookup of bare names on the command line |
 | `pyproject.toml` | Package definition and the `hk-*` commands |

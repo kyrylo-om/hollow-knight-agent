@@ -1,5 +1,5 @@
 """
-Actor: plays a policy in the game. Every loop that plays fights (run.py now, PPO's data collection later) goes
+Actor: plays a policy in the game. Every loop that plays fights (run.py, PPO's data collection in ppo/train.py) goes
 through it, so they all use the same features, decision interval and button timing.
 """
 
@@ -12,7 +12,7 @@ import torch
 
 from dataset.preprocess import Preprocessor
 from game.protocol import EpisodeHeader, Frame
-from policy.actions import probabilities, sample_action_held, tick_masks, to_action_held
+from policy.actions import actions_to_held, probabilities, sample_actions, tick_masks, to_action_held
 from policy.checkpoint import load_policy, load_preprocessor
 from policy.model import Policy, policy_input
 
@@ -28,6 +28,11 @@ class Actor:
         # and the ActionButtons mask chosen from them
         self.last_probabilities: dict[str, np.ndarray] | None = None
         self.last_held: int | None = None
+        # The same decision for PPO: the preprocessor's arrays, the raw outputs (batch of 1), and with sample=True the
+        # sampled action (policy/actions.py sample_actions, batch of 1)
+        self.last_obs: dict[str, np.ndarray] | None = None
+        self.last_outputs: dict[str, torch.Tensor] | None = None
+        self.last_action: torch.Tensor | None = None
 
     @classmethod
     def load(cls, model_dir: Path, sample: bool = False, seed: int = 0) -> Actor:
@@ -51,7 +56,13 @@ class Actor:
         """Button masks for the next ticks_per_step ticks, given the frames since the last decision."""
         obs = self.preprocessor.transform_frame(frames[-1])
         outputs = self.policy(*(torch.from_numpy(part)[None] for part in policy_input(obs)))
-        held = sample_action_held(outputs, self.generator) if self.sample else int(to_action_held(outputs)[0])
+        if self.sample:
+            self.last_action = sample_actions(outputs, self.generator)
+            held = int(actions_to_held(self.last_action)[0])
+        else:
+            held = int(to_action_held(outputs)[0])
+        self.last_obs = obs
+        self.last_outputs = outputs
         self.last_probabilities = probabilities(outputs)
         self.last_held = held
         return tick_masks(held, self.ticks_per_step)

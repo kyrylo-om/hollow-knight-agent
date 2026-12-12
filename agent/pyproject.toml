@@ -18,10 +18,11 @@ dependencies = [
 hk-inspect = "dataset.inspect:main"
 hk-preprocess = "dataset.preprocess:main"
 hk-bc-train = "bc.train:main"
+hk-ppo-train = "ppo.train:main"
 hk-run = "run:main"
 hk-viz = "tools.visualizer:main"
 hk-viz-preprocessed = "tools.visualizer_preprocessed:main"
 
 [tool.setuptools]
-packages = ["game", "dataset", "policy", "bc", "tools"]
+packages = ["game", "dataset", "policy", "bc", "ppo", "tools"]
 py-modules = ["run", "paths"]

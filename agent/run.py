@@ -59,6 +59,22 @@ def _drops(values: list[int]) -> int:
     return sum(b < a for a, b in zip(values, values[1:]))
 
 
+def fight_result(
+    fight: int, status: EpisodeStatus, frames: list[Frame], steps: int, boss_damage: int, held_mismatches: int
+) -> Result:
+    """A fight's row of fights.csv; frames: every tick, from the reset's first frame."""
+    return Result(
+        fight=fight,
+        outcome=status.name,
+        seconds=round((frames[-1].header.frame_id - frames[0].header.frame_id) * FRAME_DT, 3),
+        steps=steps,
+        hits_taken=_drops([f.header.knight_hp for f in frames]),
+        hits_landed=_drops([max(f.header.boss_hp, 0) for f in frames]),
+        boss_damage=boss_damage,
+        held_mismatches=held_mismatches,
+    )
+
+
 def play_episode(env: HollowKnightEnv, actor: Actor, fight: int) -> Fight:
     frames, info = env.reset()
     header, first = info["header"], frames[0]
@@ -81,17 +97,8 @@ def play_episode(env: HollowKnightEnv, actor: Actor, fight: int) -> Fight:
         if terminated or truncated:
             status = info["status"] if info["status"] != EpisodeStatus.IN_PROGRESS else EpisodeStatus.ABORTED
 
-    last = recorded[-1]
-    result = Result(
-        fight=fight,
-        outcome=status.name,
-        seconds=round((last.header.frame_id - first.header.frame_id) * FRAME_DT, 3),
-        steps=len(held),
-        hits_taken=_drops([f.header.knight_hp for f in recorded]),
-        hits_landed=_drops([max(f.header.boss_hp, 0) for f in recorded]),
-        boss_damage=boss_damage,
-        held_mismatches=env.client.held_mismatches - mismatches_before,
-    )
+    result = fight_result(fight, status, recorded, len(held), boss_damage,
+                          env.client.held_mismatches - mismatches_before)
     decisions = {
         "frame_id": np.array(frame_ids, dtype=np.uint32),  # Frame the decision was made on
         "held": np.array(held, dtype=np.uint8),  # ActionButtons mask chosen
