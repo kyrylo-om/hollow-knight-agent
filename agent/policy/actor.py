@@ -49,8 +49,8 @@ class Actor:
     @torch.no_grad()
     def act(self, frames: list[Frame]) -> list[int]:
         """Button masks for the next ticks_per_step ticks, given the frames since the last decision."""
-        x = torch.from_numpy(policy_input(self.preprocessor.transform_frame(frames[-1].header)))[None]
-        outputs = self.policy(x)
+        obs = self.preprocessor.transform_frame(frames[-1])
+        outputs = self.policy(*(torch.from_numpy(part)[None] for part in policy_input(obs)))
         held = sample_action_held(outputs, self.generator) if self.sample else int(to_action_held(outputs)[0])
         self.last_probabilities = probabilities(outputs)
         self.last_held = held

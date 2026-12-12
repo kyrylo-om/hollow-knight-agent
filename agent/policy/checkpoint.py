@@ -46,7 +46,9 @@ def save_policy(model_dir: Path, policy: Policy, preprocessor_json: Path, **extr
 def load_policy(model_dir: Path) -> Policy:
     """Rebuilds the policy of a model folder, in eval mode on the CPU."""
     checkpoint = torch.load(Path(model_dir) / POLICY_FILE, map_location="cpu", weights_only=True)
-    policy = Policy(checkpoint["input_dim"], checkpoint["hidden"])
+    policy = Policy(
+        checkpoint["input_dim"], checkpoint["entity_dim"], checkpoint["hidden"], checkpoint["entity_hidden"]
+    )
     policy.load_state_dict(checkpoint["state_dict"])
     return policy.eval()
 

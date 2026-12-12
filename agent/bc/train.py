@@ -65,14 +65,16 @@ def bc_loss(outputs: dict[str, torch.Tensor], targets: dict[str, torch.Tensor]) 
 # =============================================================================
 
 
-def load_split(path: Path, device: torch.device) -> tuple[torch.Tensor, dict[str, torch.Tensor]] | None:
-    """(inputs, targets) of one .npz split, or None when the split is empty."""
+def load_split(
+    path: Path, device: torch.device
+) -> tuple[tuple[torch.Tensor, ...], dict[str, torch.Tensor]] | None:
+    """(inputs, targets) of one .npz split, or None when the split is empty. inputs: Policy.forward's arguments."""
     data = np.load(path)
     if not data.files:
         return None
-    x = torch.from_numpy(policy_input(data)).to(device)
+    inputs = tuple(torch.from_numpy(part).to(device) for part in policy_input(data))
     targets = {key: torch.from_numpy(value).to(device) for key, value in make_targets(data["label_held_frac"]).items()}
-    return x, targets
+    return inputs, targets
 
 
 def _ratio(num: float, den: float) -> float | None:
@@ -80,11 +82,11 @@ def _ratio(num: float, den: float) -> float | None:
 
 
 @torch.no_grad()
-def evaluate(model: Policy, x: torch.Tensor, targets: dict[str, torch.Tensor]) -> dict:
+def evaluate(model: Policy, inputs: tuple[torch.Tensor, ...], targets: dict[str, torch.Tensor]) -> dict:
     """Loss, per-button precision/recall/accuracy and per-axis accuracy against the majority-class baseline."""
     model.eval()
-    outputs = model(x)
-    metrics: dict = {"loss": bc_loss(outputs, targets).item(), "steps": len(x)}
+    outputs = model(*inputs)
+    metrics: dict = {"loss": bc_loss(outputs, targets).item(), "steps": len(inputs[0])}
 
     predicted = outputs["buttons"] > 0
     actual = targets["buttons"] > 0.5
@@ -149,6 +151,8 @@ def main():
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--hidden", type=int, nargs="+", default=[256, 256], help="Hidden layer widths")
+    parser.add_argument("--entity-hidden", type=int, nargs="+", default=[64, 64],
+                        help="Layer widths of the per-entity encoder (DeepSets phi)")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
 
@@ -161,8 +165,9 @@ def main():
     if val is None:
         print("val.npz is empty: keeping the last epoch instead of the best validation epoch")
     x_train, y_train = train
+    n_train = len(x_train[0])
 
-    model = Policy(x_train.shape[1], args.hidden).to(device)
+    model = Policy(x_train[0].shape[1], x_train[1].shape[2], args.hidden, args.entity_hidden).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
     generator = torch.Generator(device="cpu").manual_seed(args.seed)
 
@@ -170,16 +175,16 @@ def main():
     best_loss, best_epoch, best_state = float("inf"), 0, None
     for epoch in range(1, args.epochs + 1):
         model.train()
-        order = torch.randperm(len(x_train), generator=generator).to(device)
+        order = torch.randperm(n_train, generator=generator).to(device)
         total = 0.0
         for batch in order.split(args.batch_size):
-            loss = bc_loss(model(x_train[batch]), {key: y[batch] for key, y in y_train.items()})
+            loss = bc_loss(model(*(x[batch] for x in x_train)), {key: y[batch] for key, y in y_train.items()})
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
             total += loss.item() * len(batch)
 
-        record = {"epoch": epoch, "train_loss": total / len(x_train)}
+        record = {"epoch": epoch, "train_loss": total / n_train}
         if val is not None:
             record["val_loss"] = evaluate(model, *val)["loss"]
         history.append(record)

@@ -75,7 +75,7 @@ All files must be of the same boss. By default only won fights are kept. The spl
 
 | Output | Contents |
 |---|---|
-| `train.npz`, `val.npz` | One row per decision step (every 4 ticks): inputs (`obs_knight`, `obs_boss`, `obs_fsm`), critic-only inputs (`obs_critic_extra`), labels (`label_held_frac`, `label_pressed`), plus hit/HP/episode arrays. Load with `np.load`. |
+| `train.npz`, `val.npz` | One row per decision step (every 4 ticks): inputs (`obs_knight`, `obs_boss`, `obs_fsm`, and the entities as `obs_entities` with `entity_mask`: up to 16 per step, nearest to the Knight first), critic-only inputs (`obs_critic_extra`), labels (`label_held_frac`, `label_pressed`), plus hit/HP/episode arrays. Load with `np.load`. |
 | `preprocessor.json` | Scaler, feature names and config. Live play needs it to process frames the same way. |
 
 The `.npz` files can be rebuilt at any time; the `.bin` recordings are the only data that can't be regenerated. Settings such as decision interval, mirroring and validation fraction live in `PreprocessConfig` in `dataset/preprocess.py`.
@@ -90,7 +90,7 @@ hk-bc-train --data gruz_mother --out bc_gruz_01
 
 This reads `data/processed/gruz_mother/` and writes `data/models/bc_gruz_01/`.
 
-The options are `--epochs` (100), `--batch-size` (256), `--lr` (3e-4), `--hidden` (256 256) and `--seed` (0). It uses the GPU when one is available.
+The options are `--epochs` (100), `--batch-size` (256), `--lr` (3e-4), `--hidden` (256 256), `--entity-hidden` (64 64) and `--seed` (0). It uses the GPU when one is available.
 
 It writes a model folder (see [Policies and model folders](#policies-and-model-folders)):
 
@@ -110,7 +110,7 @@ There is one policy network (`policy/model.py`). BC trains it from demonstration
 
 | File | Shared part |
 |---|---|
-| `policy/model.py` | The network and its input (`obs_knight`, `obs_boss`, `obs_fsm`; `obs_critic_extra` is for the critic only) |
+| `policy/model.py` | The network and its input (`obs_knight`, `obs_boss`, `obs_fsm`, plus the entities through a DeepSets encoder with max and mean pooling; `obs_critic_extra` is for the critic only) |
 | `policy/actions.py` | Output layout, greedy and sampled decoding, and the button timing per step |
 | `policy/checkpoint.py` | Model folders: `save_policy`, `load_policy`, `load_preprocessor` |
 | `policy/actor.py` | `Actor`: turns a fight's frames into per-tick button masks |

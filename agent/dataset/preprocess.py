@@ -24,9 +24,13 @@ from game.boss_states import fsm_mirror_permutation, fsm_one_hot, fsm_state_name
 from game.protocol import (
     EXPECTED_MAGIC,
     ActionButtons,
+    EntityData,
+    EntityFlags,
+    EntityType,
     EpisodeHeader,
     EpisodeReader,
     EpisodeStatus,
+    Frame,
     FrameDataHeader,
     FrameFlags,
     KnightFlags,
@@ -61,6 +65,22 @@ BOSS_FEATURES = [
     ("boss_invulnerable", "bin"),
     ("boss_facing_knight", "bin"),
 ]
+# One row per entity (hazard, projectile, shockwave), up to max_entities per step, padded and masked by entity_mask.
+ENTITY_FEATURES = [
+    ("dx", "cont"),
+    ("dy", "cont"),
+    ("gap_x", "cont"),
+    ("gap_y", "cont"),
+    ("vx", "cont"),
+    ("vy", "cont"),
+    ("half_width", "cont"),
+    ("half_height", "cont"),
+    ("rotation_sin", "cont"),
+    ("rotation_cos", "cont"),
+    ("progress", "cont"),
+    ("damages_knight", "bin"),
+    *[(f"kind_{kind.name.lower()}", "bin") for kind in EntityType],
+]
 # Inputs for the PPO value function only. Never feed these to the policy.
 CRITIC_EXTRA_FEATURES = [
     ("knight_hp_frac", "frac"),
@@ -69,6 +89,7 @@ CRITIC_EXTRA_FEATURES = [
 FEATURES = {
     "obs_knight": KNIGHT_FEATURES,
     "obs_boss": BOSS_FEATURES,
+    "obs_entities": ENTITY_FEATURES,
     "obs_critic_extra": CRITIC_EXTRA_FEATURES,
 }
 
@@ -103,6 +124,7 @@ STD_FLOOR = 1e-6
 
 _KNIGHT = {name: i for i, (name, _) in enumerate(KNIGHT_FEATURES)}
 _BOSS = {name: i for i, (name, _) in enumerate(BOSS_FEATURES)}
+_ENTITY = {name: i for i, (name, _) in enumerate(ENTITY_FEATURES)}
 _LEFT = ActionButtons.LEFT.bit_length() - 1
 _RIGHT = ActionButtons.RIGHT.bit_length() - 1
 
@@ -114,7 +136,7 @@ class PreprocessConfig:
     val_fraction: float = 0.2
     seed: int = 0
     mirror_augment: bool = True  # Assumes a left-right symmetric arena and boss behavior
-    include_entities: bool = False  # TODO: entity features (obs_entities, entity_mask) are not implemented
+    max_entities: int = 16  # Entity slots per step; the nearest to the Knight are kept
     fsm_time_clip: float = 3.0  # TODO: placeholder, pick from the boss's FSM state durations
 
 
@@ -123,6 +145,7 @@ class RawEpisode:
     path: str
     header: EpisodeHeader
     frames: dict[str, np.ndarray]  # One column per FRAME_FIELDS entry, cut after the terminal frame
+    entities: list[list[EntityData]]  # Per frame, cut the same way
     outcome: int  # Final is_done; Aborted when the recording has no terminal frame
 
 
@@ -142,8 +165,43 @@ def _buttons(values: np.ndarray) -> np.ndarray:
     return np.unpackbits(values.astype(np.uint8)[:, None], axis=1, bitorder="little").astype(bool)
 
 
+def _observe_entities(
+    entities: list[list[EntityData]], cols: dict[str, np.ndarray], header: EpisodeHeader, max_entities: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """(N, max_entities, F) unscaled entity rows, relative to the Knight, and the (N, max_entities) mask of real ones."""
+    obs = np.zeros((len(entities), max_entities, len(ENTITY_FEATURES)), dtype=np.float32)
+    mask = np.zeros((len(entities), max_entities), dtype=bool)
+    for i, frame_entities in enumerate(entities):
+        kx, ky = cols["knight_x"][i], cols["knight_y"][i]
+        nearest = sorted(frame_entities, key=lambda e: (e.x - kx) ** 2 + (e.y - ky) ** 2)[:max_entities]
+        for j, e in enumerate(nearest):
+            dx, dy = e.x - kx, e.y - ky
+            angle = np.radians(2 * e.rotation)  # Doubled: a box hitbox looks the same after a half turn
+            obs[i, j] = [
+                dx,
+                dy,
+                abs(dx) - (header.knight_bound_width + e.bound_width),
+                abs(dy) - (header.knight_bound_height + e.bound_height),
+                e.vx,
+                e.vy,
+                e.bound_width,
+                e.bound_height,
+                np.sin(angle),
+                np.cos(angle),
+                e.progress,
+                bool(e.flags & EntityFlags.DAMAGES_KNIGHT),
+                *[e.kind == kind for kind in EntityType],
+            ]
+            mask[i, j] = True
+    return obs, mask
+
+
 def _observe(
-    cols: dict[str, np.ndarray], header: EpisodeHeader, boss_hp_max: int, fsm_time_clip: float
+    cols: dict[str, np.ndarray],
+    entities: list[list[EntityData]],
+    header: EpisodeHeader,
+    boss_hp_max: int,
+    config: PreprocessConfig,
 ) -> dict[str, np.ndarray]:
     """Unscaled observations for every frame in cols. Shared by build_dataset and transform_frame."""
     kf = cols["knight_flags"]
@@ -176,7 +234,7 @@ def _observe(
         np.abs(dy) - (header.knight_bound_height + cols["boss_bound_height"]),
         cols["boss_vx"],
         cols["boss_vy"],
-        np.minimum(cols["fsm_state_time"], fsm_time_clip),
+        np.minimum(cols["fsm_state_time"], config.fsm_time_clip),
         _bit(ff, FrameFlags.BOSS_INVULNERABLE),
         np.where(boss_right, dx <= 0, dx >= 0),
     ]
@@ -184,10 +242,13 @@ def _observe(
         cols["knight_hp"] / header.max_health,
         cols["boss_hp"] / boss_hp_max,
     ]
+    obs_entities, entity_mask = _observe_entities(entities, cols, header, config.max_entities)
     return {
         "obs_knight": np.stack(knight, axis=1).astype(np.float32),
         "obs_boss": np.stack(boss, axis=1).astype(np.float32),
         "obs_fsm": fsm_one_hot(cols["boss_fsm_state"], header.boss_id),
+        "obs_entities": obs_entities,
+        "entity_mask": entity_mask,
         "obs_critic_extra": np.stack(critic_extra, axis=1).astype(np.float32),
     }
 
@@ -205,6 +266,10 @@ def _mirror(steps: dict[str, np.ndarray], boss_id: int) -> dict[str, np.ndarray]
     boss = steps["obs_boss"].copy()
     boss[:, [_BOSS["dx"], _BOSS["boss_vx"]]] *= -1
     mirrored["obs_boss"] = boss
+
+    entities = steps["obs_entities"].copy()  # Padding rows are zeros and stay zeros
+    entities[..., [_ENTITY["dx"], _ENTITY["vx"], _ENTITY["rotation_sin"]]] *= -1
+    mirrored["obs_entities"] = entities
 
     mirrored["obs_fsm"] = steps["obs_fsm"][:, fsm_mirror_permutation(boss_id)]
 
@@ -224,8 +289,6 @@ def _concat(parts: list[dict[str, np.ndarray]]) -> dict[str, np.ndarray]:
 
 class Preprocessor:
     def __init__(self, config: PreprocessConfig):
-        if config.include_entities:
-            raise NotImplementedError("include_entities: entity features are not implemented yet")
         self.config = config
         self.boss_id: int | None = None
         self.scaler: dict[str, tuple[np.ndarray, np.ndarray]] = {}  # key -> (mean, std); identity for frac/bin
@@ -243,6 +306,7 @@ class Preprocessor:
             return None
 
         cols = _columns([frame.header for frame in frames])
+        entities = [frame.entities for frame in frames]
 
         gaps = np.flatnonzero(np.diff(cols["frame_id"]) != 1)
         if gaps.size:
@@ -251,13 +315,14 @@ class Preprocessor:
 
         done = np.flatnonzero(cols["is_done"] != EpisodeStatus.IN_PROGRESS)
         if done.size == 0:
-            return RawEpisode(str(path), header, cols, EpisodeStatus.ABORTED)
+            return RawEpisode(str(path), header, cols, entities, EpisodeStatus.ABORTED)
 
         end = done[0] + 1
         if end < len(frames):
             warnings.warn(f"{path}: dropped {len(frames) - end} frames after the terminal frame")
             cols = {name: column[:end] for name, column in cols.items()}
-        return RawEpisode(str(path), header, cols, int(cols["is_done"][-1]))
+            entities = entities[:end]
+        return RawEpisode(str(path), header, cols, entities, int(cols["is_done"][-1]))
 
     # =========================================================================
     # Dataset
@@ -298,11 +363,15 @@ class Preprocessor:
         train, val = _concat(train_parts), _concat(val_parts)
 
         # 5. Fit the scaler on the cont columns of the augmented train set
-        for key in ("obs_knight", "obs_boss"):
+        for key in ("obs_knight", "obs_boss", "obs_entities"):
             cont = np.array([kind == "cont" for _, kind in FEATURES[key]])
+            rows = train[key][train["entity_mask"]] if key == "obs_entities" else train[key]  # Real entities only
+            if len(rows) == 0:  # A boss without entities: nothing to fit, leave them as is
+                cont[:] = False
+                rows = np.zeros((1, len(cont)))
             # float64, so the scaler survives the JSON round trip bit-exactly
-            mean = np.where(cont, train[key].mean(axis=0, dtype=np.float64), 0.0)
-            std = np.where(cont, np.maximum(train[key].std(axis=0, dtype=np.float64), STD_FLOOR), 1.0)
+            mean = np.where(cont, rows.mean(axis=0, dtype=np.float64), 0.0)
+            std = np.where(cont, np.maximum(rows.std(axis=0, dtype=np.float64), STD_FLOOR), 1.0)
             self.scaler[key] = (mean, std)
 
         # 6. Standardize both splits
@@ -329,7 +398,8 @@ class Preprocessor:
         after = slice(1, ends[-1] + 1)
 
         step_cols = {name: column[starts] for name, column in cols.items()}
-        steps = _observe(step_cols, ep.header, int(cols["boss_hp"][0]), self.config.fsm_time_clip)
+        step_entities = [ep.entities[t] for t in starts]
+        steps = _observe(step_cols, step_entities, ep.header, int(cols["boss_hp"][0]), self.config)
 
         steps["label_pressed"] = np.logical_or.reduceat(_buttons(cols["action_pressed"][after]), starts)
         held = np.add.reduceat(_buttons(cols["action_held"][after]).astype(np.float32), starts)
@@ -350,11 +420,14 @@ class Preprocessor:
         return steps
 
     def _scale(self, obs: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
-        return {
+        scaled = {
             key: ((obs[key] - mean) / std).astype(np.float32)
             for key, (mean, std) in self.scaler.items()
             if key in obs
         }
+        if "obs_entities" in scaled:
+            scaled["obs_entities"] *= obs["entity_mask"][..., None]  # Padding rows stay zeros
+        return scaled
 
     # =========================================================================
     # Inference
@@ -366,13 +439,13 @@ class Preprocessor:
         )
         self._episode = (header, first_frame.boss_hp)
 
-    def transform_frame(self, frame: FrameDataHeader) -> dict:
-        """One decision step: obs_knight, obs_boss, obs_fsm and obs_critic_extra."""
+    def transform_frame(self, frame: Frame) -> dict:
+        """One decision step: obs_knight, obs_boss, obs_fsm, obs_entities, entity_mask and obs_critic_extra."""
         assert self._episode is not None, "Call start_episode first"
         header, boss_hp_max = self._episode
 
-        cols = _columns([frame])
-        obs = _observe(cols, header, boss_hp_max, self.config.fsm_time_clip)
+        cols = _columns([frame.header])
+        obs = _observe(cols, [frame.entities], header, boss_hp_max, self.config)
         obs.update(self._scale(obs))
         return {key: value[0] for key, value in obs.items()}
 
