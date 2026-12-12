@@ -6,8 +6,8 @@ The policy (policy/model.py) is trained on targets taken from label_held_frac:
   - Jump, Attack, Dash: yes = held for at least HOLD_THRESHOLD of the window
   - horizontal: none / left / right, vertical: none / up / down
 
-Usage (from agent/):
-    python -m bc.train --data ../data/processed/gruz_mother --out ../data/models/bc_gruz_01
+Usage:
+    hk-bc-train --data gruz_mother --out bc_gruz_01   # data/processed/gruz_mother -> data/models/bc_gruz_01
 
 Writes a model folder (policy/checkpoint.py: policy.pt and a copy of preprocessor.json) plus metrics.json to --out.
 """
@@ -23,6 +23,7 @@ import torch
 from torch.nn import functional as F
 
 from game.protocol import ActionButtons
+from paths import MODELS_DIR, PROCESSED_DIR, find, inside
 from policy.actions import AXES, BUTTONS
 from policy.checkpoint import POLICY_FILE, PREPROCESSOR_FILE, save_policy
 from policy.model import Policy, policy_input
@@ -140,8 +141,10 @@ def print_metrics(name: str, m: dict) -> None:
 
 def main():
     parser = argparse.ArgumentParser(description="Train a behavioral cloning policy on dataset/preprocess.py output.")
-    parser.add_argument("--data", type=Path, required=True, help="Folder with train.npz, val.npz, preprocessor.json")
-    parser.add_argument("--out", type=Path, required=True, help="Output folder")
+    parser.add_argument("--data", type=find(PROCESSED_DIR), required=True,
+                        help="Folder with train.npz, val.npz, preprocessor.json, or its name in data/processed/")
+    parser.add_argument("--out", type=inside(MODELS_DIR), required=True,
+                        help="Output folder, or a name for a folder in data/models/")
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--lr", type=float, default=3e-4)

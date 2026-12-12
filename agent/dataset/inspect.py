@@ -2,10 +2,10 @@
 """
 CLI Data Inspector for Hollow Knight Binary Telemetry Recordings (.bin).
 
-Usage (from agent/):
-    python -m dataset.inspect path/to/episode.bin
-    python -m dataset.inspect path/to/episode.bin --frame 150
-    python -m dataset.inspect path/to/episode.bin --last
+Usage:
+    hk-inspect episode.bin               # a name in data/recordings/, or a path
+    hk-inspect episode.bin --frame 150
+    hk-inspect episode.bin --last
 """
 
 import argparse
@@ -21,6 +21,7 @@ from game.protocol import (
     Frame,
     flag_names,
 )
+from paths import RECORDINGS_DIR, find
 
 
 def print_episode_summary(header: EpisodeHeader, frames: list[Frame], filepath: str):
@@ -101,7 +102,8 @@ def main():
     parser = argparse.ArgumentParser(
         description="Inspect binary episode telemetry files (.bin)"
     )
-    parser.add_argument("filepath", type=str, help="Path to the .bin episode file")
+    parser.add_argument("filepath", type=find(RECORDINGS_DIR),
+                        help="Path to the .bin episode file, or its name in data/recordings/")
     parser.add_argument(
         "-f",
         "--frame",

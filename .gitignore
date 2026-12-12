@@ -453,6 +453,7 @@ CLAUDE.md
 
 Directory.Build.props
 /agent/.venv/
+/agent/*.egg-info/
 *.bin
 
 /data/*

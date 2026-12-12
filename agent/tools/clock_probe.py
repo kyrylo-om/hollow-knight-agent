@@ -16,9 +16,9 @@ When the fight ends, or on Ctrl+C, it prints whether the injected buttons reache
 Reference values from the human recordings: attack and dash show up in the same frame as the press,
 so expect a latency of 1 tick here (the action is sent after frame t). A jump held 18+ ticks rises ~5.6.
 
-Usage (from agent/):
-    python -m tools.clock_probe
-    python -m tools.clock_probe --delay-ms 30     # simulate an agent that takes 30 ms per tick
+Usage:
+    hk-clock-probe
+    hk-clock-probe --delay-ms 30     # simulate an agent that takes 30 ms per tick
 """
 
 from __future__ import annotations

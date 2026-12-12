@@ -69,6 +69,7 @@ from dataset.preprocess import (
 )
 from game.boss_states import fsm_state_names
 from game.protocol import ActionButtons, EpisodeStatus
+from paths import PROCESSED_DIR, RECORDINGS_DIR, find
 
 # Friendly boss names mapping
 BOSS_NAMES = {
@@ -1443,7 +1444,8 @@ def main():
         "filepath",
         nargs="?",
         default=None,
-        help="Path to .bin episode recording or .npz dataset",
+        type=find(RECORDINGS_DIR, PROCESSED_DIR),
+        help="Path to .bin episode recording, .npz dataset or dataset folder, or its name in data/recordings/ or data/processed/",
     )
     parser.add_argument(
         "-k",

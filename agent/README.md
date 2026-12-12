@@ -10,10 +10,25 @@ Python 3.10+.
 cd agent
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -e .
 ```
 
-All commands below run from `agent/` with `python -m`, so that `game`, `dataset`, `policy`, `bc` and `tools` import each other. Running a file by path (`python bc/train.py`) fails on those imports.
+`pip install -e .` installs the dependencies listed in `pyproject.toml` and makes `game`, `dataset`, `policy`, `bc` and `tools` importable from any folder (`-e`: edits to the code take effect without reinstalling). It also adds these commands, which work from any folder while the venv is active:
+
+| Command | Runs |
+|---|---|
+| `hk-inspect` | `dataset/inspect.py` |
+| `hk-preprocess` | `dataset/preprocess.py` |
+| `hk-bc-train` | `bc/train.py` |
+| `hk-run` | `run.py` |
+| `hk-viz` | `tools/visualizer.py` |
+| `hk-viz-preprocessed` | `tools/visualizer_preprocessed.py` |
+| `hk-test-agent` | `tools/test_agent.py` |
+| `hk-clock-probe` | `tools/clock_probe.py` |
+
+Each command takes `-h` for its options. Running a file directly (`python tools/visualizer.py`) also works after the install.
+
+Files and folders in `data/` can be given by bare name: `--model false_knight1` means `data/models/false_knight1`, and `episode.bin` means `data/recordings/episode.bin` unless the current folder has that file. Anything with a `/` is a normal path. The lookup is in `paths.py`.
 
 ## Layout
 
@@ -26,9 +41,9 @@ All commands below run from `agent/` with `python -m`, so that `game`, `dataset`
 | `agent/run.py` | Plays any trained policy against the game |
 | `agent/tools/` | Visualizers and debugging probes |
 | `data/recordings/` | Raw `.bin` recordings (the only data that can't be regenerated) |
-| `data/processed/<name>/` | `dataset.preprocess` output |
-| `data/models/<name>/` | Model folders: `bc.train` output (later also PPO's) |
-| `data/runs/<model>/<date_time>/` | `run` output: recorded evaluation fights |
+| `data/processed/<name>/` | `hk-preprocess` output |
+| `data/models/<name>/` | Model folders: `hk-bc-train` output (later also PPO's) |
+| `data/runs/<model>/<date_time>/` | `hk-run` output: recorded evaluation fights |
 
 `data/` is at the repository root and is not tracked by git, except `data/README.md`, which describes the data.
 
@@ -41,11 +56,11 @@ Python only reads files of the format version it was written for (`HKDATA04`). F
 ## Inspect a recording
 
 ```
-python -m dataset.inspect episode.bin              # summary + first frame
-python -m dataset.inspect episode.bin --frame 150  # one frame
-python -m dataset.inspect episode.bin --tail 5     # last 5 frames (--last = last one)
-python -m tools.visualizer episode.bin             # GUI: arena view and timeline
-python -m tools.visualizer_preprocessed episode.bin  # GUI: what the preprocessor makes of it (.npz works too)
+hk-inspect episode.bin               # summary + first frame
+hk-inspect episode.bin --frame 150   # one frame
+hk-inspect episode.bin --tail 5      # last 5 frames (--last = last one)
+hk-viz episode.bin                   # GUI: arena view and timeline
+hk-viz-preprocessed episode.bin      # GUI: what the preprocessor makes of it (a data/processed/ name or .npz works too)
 ```
 
 In the visualizer, use ←/→ to step one frame, Shift+←/→ to step 10, Home/End to go to the first or last frame, Space to play or pause, and the mouse wheel to zoom.
@@ -53,8 +68,10 @@ In the visualizer, use ←/→ to step one frame, Shift+←/→ to step 10, Home
 ## Build training data
 
 ```
-python -m dataset.preprocess ../data/recordings/*.bin --out ../data/processed/gruz_mother
+hk-preprocess 'episode_Gruz_Mother_*.bin' --out gruz_mother
 ```
+
+This reads the matching files in `data/recordings/` and writes `data/processed/gruz_mother/`. Keep the quotes, so that the shell passes the pattern on instead of expanding it in the current folder. Files, folders and patterns with a path work too (`hk-preprocess some/folder/*.bin --out some/out`).
 
 All files must be of the same boss. By default only won fights are kept. The split into train and val is by fight, never by frame.
 
@@ -70,8 +87,10 @@ Mirroring flips every training fight horizontally to double the data. It needs t
 ## Train a BC policy
 
 ```
-python -m bc.train --data ../data/processed/gruz_mother --out ../data/models/bc_gruz_01
+hk-bc-train --data gruz_mother --out bc_gruz_01
 ```
+
+This reads `data/processed/gruz_mother/` and writes `data/models/bc_gruz_01/`.
 
 The options are `--epochs` (100), `--batch-size` (256), `--lr` (3e-4), `--hidden` (256 256) and `--seed` (0). It uses the GPU when one is available.
 
@@ -103,9 +122,10 @@ A model folder holds `policy.pt` and `preprocessor.json`. A training stage may a
 Every loop that plays fights goes through `Actor`, so evaluation and training use the same features, decision interval and button timing:
 
 ```python
+from paths import MODELS_DIR
 from policy.actor import Actor
 
-actor = Actor.load("../data/models/bc_gruz_01")  # sample=True draws buttons from the probabilities
+actor = Actor.load(MODELS_DIR / "bc_gruz_01")    # sample=True draws buttons from the probabilities
 actor.start_episode(header, first_frame)         # once per fight
 masks = actor.act(frames)                        # every step: frames since the last decision -> K button masks
 ```
@@ -115,8 +135,8 @@ masks = actor.act(frames)                        # every step: frames since the 
 TrainMod listens on 127.0.0.1:11451. Give each game instance its own port with `--hk-port N` on the game's command line or the `HK_AGENT_PORT` environment variable. Keep CoreMod's "Fixed clock" on (the default): the game then waits for the agent without losing game time.
 
 ```
-python -m run --model ../data/models/bc_gruz_01 --episodes 20            # most likely actions
-python -m run --model ../data/models/bc_gruz_01 --episodes 20 --sample   # sampled actions
+hk-run --model bc_gruz_01 --episodes 20            # most likely actions
+hk-run --model bc_gruz_01 --episodes 20 --sample   # sampled actions
 ```
 
 It works on any model folder, whichever stage trained it. It enters the policy's boss (`--boss`, `--difficulty` to change), plays `--episodes` fights back to back (cut off after `--max-seconds`, 300) and prints the win rate, hits taken and fight length. Attack and dash are pressed for the first 2 ticks of each 4-tick step and released after, so a policy that keeps choosing attack swings every step.
@@ -182,6 +202,8 @@ Every message is `[u8 type][u32 payload length][payload]`, little-endian. The ga
 | `policy/actor.py` | Plays a policy: frames in, button masks out |
 | `bc/train.py` | BC training |
 | `run.py` | Plays any trained policy against the game and reports the win rate |
+| `paths.py` | Locations in `data/`, and the lookup of bare names on the command line |
+| `pyproject.toml` | Package definition and the `hk-*` commands |
 | `tools/visualizer.py` | Recording GUI: arena view and timeline |
 | `tools/visualizer_preprocessed.py` | GUI for preprocessed data |
 | `tools/test_agent.py` | Scripted button sequence over the agent protocol |

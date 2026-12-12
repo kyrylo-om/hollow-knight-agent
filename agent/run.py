@@ -7,9 +7,9 @@ Each invocation writes data/runs/<model name>/<date_time>/: config.json, fights.
 fights/NNN.bin (every tick, in RecordMod's format) and fights/NNN.npz (the policy's probabilities and choice at every
 decision). It only records: statistics and plots are made from these files later.
 
-Usage (from agent/):
-    python -m run --model ../data/models/false_knight1 --episodes 20
-    python -m run --model ../data/models/false_knight1 --episodes 20 --sample   # sampled buttons, not the most likely
+Usage:
+    hk-run --model false_knight1 --episodes 20
+    hk-run --model false_knight1 --episodes 20 --sample   # sampled buttons, not the most likely
 """
 
 from __future__ import annotations
@@ -28,10 +28,10 @@ import numpy as np
 from game.client import DEFAULT_HOST, DEFAULT_PORT
 from game.env import HollowKnightEnv
 from game.protocol import BOSS_NAMES, FRAME_DT, EpisodeHeader, EpisodeStatus, Frame, write_episode
+from paths import MODELS_DIR, RUNS_DIR, find
 from policy.actions import PRESS_TICKS, output_layout
 from policy.actor import Actor
 
-RUNS_DIR = Path(__file__).resolve().parent.parent / "data" / "runs"
 
 
 @dataclass
@@ -127,7 +127,8 @@ def print_summary(results: list[Result]) -> None:
 
 def main():
     parser = argparse.ArgumentParser(description="Play a trained policy against the game and report the win rate.")
-    parser.add_argument("--model", type=Path, required=True, help="Model folder (policy.pt, preprocessor.json)")
+    parser.add_argument("--model", type=find(MODELS_DIR), required=True,
+                        help="Model folder (policy.pt, preprocessor.json), or its name in data/models/")
     parser.add_argument("--episodes", type=int, default=20)
     parser.add_argument("--boss", type=int, default=None, help="Boss id (default: the one the policy was trained on)")
     parser.add_argument("--difficulty", type=int, default=0, help="0 Attuned, 1 Ascended, 2 Radiant")

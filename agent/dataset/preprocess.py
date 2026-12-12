@@ -5,9 +5,9 @@ Preprocessor for RecordMod episode recordings (behavioral cloning).
 Turns episode files into model-ready numpy arrays, and transforms single live frames
 at inference time through the same feature code, using the saved vocabulary and scaler.
 
-Usage (from agent/):
-    python -m dataset.preprocess ../data/recordings/*.bin --out ../data/processed/gruz_mother
-    python -m dataset.preprocess ../data/recordings/ --out ../data/processed/gruz_mother   # a directory works too
+Usage:
+    hk-preprocess 'episode_Gruz_Mother_*.bin' --out gruz_mother   # data/recordings/ -> data/processed/gruz_mother
+    hk-preprocess some/folder/ --out some/out                     # paths and directories work too
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from game.protocol import (
     FrameFlags,
     KnightFlags,
 )
+from paths import PROCESSED_DIR, RECORDINGS_DIR, find, inside
 
 # Feature definitions, in output order. cont = standardized; frac and bin are left as is.
 KNIGHT_FEATURES = [
@@ -415,12 +416,17 @@ class Preprocessor:
 
 def main():
     parser = argparse.ArgumentParser(description="Build BC train/val arrays from RecordMod recordings.")
-    parser.add_argument("recordings", nargs="+", type=Path, help="Episode .bin files or directories containing them")
-    parser.add_argument("--out", type=Path, required=True, help="Output directory")
+    parser.add_argument("recordings", nargs="+", type=find(RECORDINGS_DIR),
+                        help="Episode .bin files or directories containing them; bare names and glob patterns are looked up in data/recordings/")
+    parser.add_argument("--out", type=inside(PROCESSED_DIR), required=True,
+                        help="Output directory, or a name for a directory in data/processed/")
     args = parser.parse_args()
 
-    paths = [f for p in args.recordings for f in (sorted(p.glob("*.bin")) if p.is_dir() else [p])]
-    assert paths, "No .bin recordings found"
+    paths = []
+    for p in args.recordings:
+        found = sorted(p.glob("*.bin")) if p.is_dir() else sorted(p.parent.glob(p.name))
+        assert found, f"No .bin recordings match {p}"
+        paths += found
 
     pre = Preprocessor(PreprocessConfig())
     train, val = pre.build_dataset(paths)

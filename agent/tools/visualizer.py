@@ -63,6 +63,7 @@ from game.protocol import (
     FrameFlags,
     KnightFlags,
 )
+from paths import RECORDINGS_DIR, find
 
 
 # 1. 2D Arena Canvas Widget
@@ -1303,7 +1304,8 @@ def main():
         description="Hollow Knight Telemetry Visualizer (Qt6)"
     )
     parser.add_argument(
-        "filepath", nargs="?", default=None, help="Path to .bin episode recording"
+        "filepath", nargs="?", default=None, type=find(RECORDINGS_DIR),
+        help="Path to .bin episode recording, or its name in data/recordings/"
     )
     args, _ = parser.parse_known_args()
 
