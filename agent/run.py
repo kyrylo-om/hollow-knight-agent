@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
 Plays a trained policy against the game through TrainMod, reports how it does and records every fight. Works on
-any run folder (policy/checkpoint.py), whichever stage trained it.
+any model folder (policy/checkpoint.py), whichever stage trained it.
 
-Each invocation writes <run>/evals/<date_time>/: config.json, fights.csv (one row per fight), and per fight
+Each invocation writes data/runs/<model name>/<date_time>/: config.json, fights.csv (one row per fight), and per fight
 fights/NNN.bin (every tick, in RecordMod's format) and fights/NNN.npz (the policy's probabilities and choice at every
 decision). It only records: statistics and plots are made from these files later.
 
 Usage (from agent/):
-    python -m run --run ../runs/false_knight1 --episodes 20
-    python -m run --run ../runs/false_knight1 --episodes 20 --sample    # sample buttons instead of the most likely
+    python -m run --model ../data/models/false_knight1 --episodes 20
+    python -m run --model ../data/models/false_knight1 --episodes 20 --sample   # sampled buttons, not the most likely
 """
 
 from __future__ import annotations
@@ -30,6 +30,8 @@ from game.env import HollowKnightEnv
 from game.protocol import BOSS_NAMES, FRAME_DT, EpisodeHeader, EpisodeStatus, Frame, write_episode
 from policy.actions import PRESS_TICKS, output_layout
 from policy.actor import Actor
+
+RUNS_DIR = Path(__file__).resolve().parent.parent / "data" / "runs"
 
 
 @dataclass
@@ -125,7 +127,7 @@ def print_summary(results: list[Result]) -> None:
 
 def main():
     parser = argparse.ArgumentParser(description="Play a trained policy against the game and report the win rate.")
-    parser.add_argument("--run", type=Path, required=True, help="Run folder (policy.pt, preprocessor.json)")
+    parser.add_argument("--model", type=Path, required=True, help="Model folder (policy.pt, preprocessor.json)")
     parser.add_argument("--episodes", type=int, default=20)
     parser.add_argument("--boss", type=int, default=None, help="Boss id (default: the one the policy was trained on)")
     parser.add_argument("--difficulty", type=int, default=0, help="0 Attuned, 1 Ascended, 2 Radiant")
@@ -136,14 +138,14 @@ def main():
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     args = parser.parse_args()
 
-    actor = Actor.load(args.run, sample=args.sample, seed=args.seed)
+    actor = Actor.load(args.model, sample=args.sample, seed=args.seed)
     boss_id = args.boss if args.boss is not None else actor.boss_id
     max_steps = int(args.max_seconds / (FRAME_DT * actor.ticks_per_step))
     env = HollowKnightEnv(boss_id, args.difficulty, args.host, args.port, max_steps=max_steps)
     hello = env.client.connect()
 
     started = datetime.now()
-    out = args.run / "evals" / started.strftime("%Y%m%d_%H%M%S")
+    out = RUNS_DIR / args.model.resolve().name / started.strftime("%Y%m%d_%H%M%S")
     (out / "fights").mkdir(parents=True)
     config = {
         **{key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
@@ -157,7 +159,7 @@ def main():
         "started": started.isoformat(timespec="seconds"),
     }
     (out / "config.json").write_text(json.dumps(config, indent=2))
-    print(f"Playing {BOSS_NAMES.get(boss_id, boss_id)} with {args.run} "
+    print(f"Playing {BOSS_NAMES.get(boss_id, boss_id)} with {args.model} "
           f"({'sampled' if args.sample else 'most likely'} actions), recording to {out}")
 
     results: list[Result] = []

@@ -455,5 +455,6 @@ Directory.Build.props
 /agent/.venv/
 *.bin
 
-/data/
-/runs/
+/data/*
+!/data/README.md
+/docs/

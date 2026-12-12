@@ -7,9 +7,9 @@ The policy (policy/model.py) is trained on targets taken from label_held_frac:
   - horizontal: none / left / right, vertical: none / up / down
 
 Usage (from agent/):
-    python -m bc.train --data ../data/processed/gruz_mother --out ../runs/bc_gruz_01
+    python -m bc.train --data ../data/processed/gruz_mother --out ../data/models/bc_gruz_01
 
-Writes a run folder (policy/checkpoint.py: policy.pt and a copy of preprocessor.json) plus metrics.json to --out.
+Writes a model folder (policy/checkpoint.py: policy.pt and a copy of preprocessor.json) plus metrics.json to --out.
 """
 
 from __future__ import annotations

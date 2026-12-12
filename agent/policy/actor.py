@@ -30,8 +30,8 @@ class Actor:
         self.last_held: int | None = None
 
     @classmethod
-    def load(cls, run_dir: Path, sample: bool = False, seed: int = 0) -> Actor:
-        return cls(load_policy(run_dir), load_preprocessor(run_dir), sample, seed)
+    def load(cls, model_dir: Path, sample: bool = False, seed: int = 0) -> Actor:
+        return cls(load_policy(model_dir), load_preprocessor(model_dir), sample, seed)
 
     @property
     def boss_id(self) -> int:

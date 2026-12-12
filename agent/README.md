@@ -21,15 +21,16 @@ All commands below run from `agent/` with `python -m`, so that `game`, `dataset`
 |---|---|
 | `agent/game/` | Talking to the game: binary format, boss FSM states, TCP client, gymnasium environment |
 | `agent/dataset/` | Recordings → training arrays; recording inspection |
-| `agent/policy/` | The policy, whichever stage trains it: network, action layout, run folders, `Actor` |
+| `agent/policy/` | The policy, whichever stage trains it: network, action layout, model folders, `Actor` |
 | `agent/bc/` | Behavioral cloning training |
 | `agent/run.py` | Plays any trained policy against the game |
 | `agent/tools/` | Visualizers and debugging probes |
 | `data/recordings/` | Raw `.bin` recordings (the only data that can't be regenerated) |
 | `data/processed/<name>/` | `dataset.preprocess` output |
-| `runs/<name>/` | Run folders: `bc.train` output (later also PPO's); `run` recordings in `evals/` |
+| `data/models/<name>/` | Model folders: `bc.train` output (later also PPO's) |
+| `data/runs/<model>/<date_time>/` | `run` output: recorded evaluation fights |
 
-`data/` and `runs/` are at the repository root and are not tracked by git.
+`data/` is at the repository root and is not tracked by git, except `data/README.md`, which describes the data.
 
 ## Recordings
 
@@ -69,12 +70,12 @@ Mirroring flips every training fight horizontally to double the data. It needs t
 ## Train a BC policy
 
 ```
-python -m bc.train --data ../data/processed/gruz_mother --out ../runs/bc_gruz_01
+python -m bc.train --data ../data/processed/gruz_mother --out ../data/models/bc_gruz_01
 ```
 
 The options are `--epochs` (100), `--batch-size` (256), `--lr` (3e-4), `--hidden` (256 256) and `--seed` (0). It uses the GPU when one is available.
 
-It writes a run folder (see [Policies and run folders](#policies-and-run-folders)):
+It writes a model folder (see [Policies and model folders](#policies-and-model-folders)):
 
 | Output | Contents |
 |---|---|
@@ -86,7 +87,7 @@ Labels describe the K ticks after the observed frame (frames t+1..t+K): frame t'
 
 The policy outputs Jump, Attack and Dash as separate yes/no predictions. Horizontal movement is one of none/left/right, and vertical one of none/up/down. A button counts as held when it was held for at least half of the 4-tick window. CastFocus is not used.
 
-## Policies and run folders
+## Policies and model folders
 
 There is one policy network (`policy/model.py`). BC trains it from demonstrations, and PPO will fine-tune the same network, so everything except training is shared:
 
@@ -94,17 +95,17 @@ There is one policy network (`policy/model.py`). BC trains it from demonstration
 |---|---|
 | `policy/model.py` | The network and its input (`obs_knight`, `obs_boss`, `obs_fsm`; `obs_critic_extra` is for the critic only) |
 | `policy/actions.py` | Output layout, greedy and sampled decoding, and the button timing per step |
-| `policy/checkpoint.py` | Run folders: `save_policy`, `load_policy`, `load_preprocessor` |
+| `policy/checkpoint.py` | Model folders: `save_policy`, `load_policy`, `load_preprocessor` |
 | `policy/actor.py` | `Actor`: turns a fight's frames into per-tick button masks |
 
-A run folder holds `policy.pt` and `preprocessor.json`. A training stage may add its own files next to them (PPO's critic and optimizer state); readers of the policy ignore them. A stage that continues from another run, as PPO will from BC, copies that run's `preprocessor.json` unchanged: refitting the scaler would shift every input the policy learned on.
+A model folder holds `policy.pt` and `preprocessor.json`. A training stage may add its own files next to them (PPO's critic and optimizer state); readers of the policy ignore them. A stage that continues from another model, as PPO will from BC, copies that model's `preprocessor.json` unchanged: refitting the scaler would shift every input the policy learned on.
 
 Every loop that plays fights goes through `Actor`, so evaluation and training use the same features, decision interval and button timing:
 
 ```python
 from policy.actor import Actor
 
-actor = Actor.load("../runs/bc_gruz_01")         # sample=True draws buttons from the probabilities
+actor = Actor.load("../data/models/bc_gruz_01")  # sample=True draws buttons from the probabilities
 actor.start_episode(header, first_frame)         # once per fight
 masks = actor.act(frames)                        # every step: frames since the last decision -> K button masks
 ```
@@ -114,13 +115,13 @@ masks = actor.act(frames)                        # every step: frames since the 
 TrainMod listens on 127.0.0.1:11451. Give each game instance its own port with `--hk-port N` on the game's command line or the `HK_AGENT_PORT` environment variable. Keep CoreMod's "Fixed clock" on (the default): the game then waits for the agent without losing game time.
 
 ```
-python -m run --run ../runs/bc_gruz_01 --episodes 20            # most likely actions
-python -m run --run ../runs/bc_gruz_01 --episodes 20 --sample   # sampled actions
+python -m run --model ../data/models/bc_gruz_01 --episodes 20            # most likely actions
+python -m run --model ../data/models/bc_gruz_01 --episodes 20 --sample   # sampled actions
 ```
 
-It works on any run folder, whichever stage trained it. It enters the policy's boss (`--boss`, `--difficulty` to change), plays `--episodes` fights back to back (cut off after `--max-seconds`, 300) and prints the win rate, hits taken and fight length. Attack and dash are pressed for the first 2 ticks of each 4-tick step and released after, so a policy that keeps choosing attack swings every step.
+It works on any model folder, whichever stage trained it. It enters the policy's boss (`--boss`, `--difficulty` to change), plays `--episodes` fights back to back (cut off after `--max-seconds`, 300) and prints the win rate, hits taken and fight length. Attack and dash are pressed for the first 2 ticks of each 4-tick step and released after, so a policy that keeps choosing attack swings every step.
 
-It also records every fight to `<run>/evals/<date_time>/`. It only records: statistics and plots are made from these files later.
+It also records every fight to `data/runs/<model name>/<date_time>/`. It only records: statistics and plots are made from these files later.
 
 | Output | Contents |
 |---|---|
@@ -177,7 +178,7 @@ Every message is `[u8 type][u32 payload length][payload]`, little-endian. The ga
 | `dataset/inspect.py` | Recording inspection on the command line |
 | `policy/model.py` | Policy network and its input |
 | `policy/actions.py` | Policy output layout, decoding, per-tick button masks |
-| `policy/checkpoint.py` | Run folders: saving and loading a policy |
+| `policy/checkpoint.py` | Model folders: saving and loading a policy |
 | `policy/actor.py` | Plays a policy: frames in, button masks out |
 | `bc/train.py` | BC training |
 | `run.py` | Plays any trained policy against the game and reports the win rate |
