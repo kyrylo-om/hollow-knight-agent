@@ -504,6 +504,8 @@ def main():
                         help="Episode .bin files or directories containing them; bare names and glob patterns are looked up in data/recordings/")
     parser.add_argument("--out", type=inside(PROCESSED_DIR), required=True,
                         help="Output directory, or a name for a directory in data/processed/")
+    parser.add_argument("--keep-deaths", action="store_true",
+                        help="Also keep episodes where the Knight died (default: boss defeated only)")
     args = parser.parse_args()
 
     paths = []
@@ -512,7 +514,10 @@ def main():
         assert found, f"No .bin recordings match {p}"
         paths += found
 
-    pre = Preprocessor(PreprocessConfig())
+    config = PreprocessConfig()
+    if args.keep_deaths:
+        config.keep_outcomes = (EpisodeStatus.BOSS_DEFEATED, EpisodeStatus.KNIGHT_DIED)
+    pre = Preprocessor(config)
     train, val = pre.build_dataset(paths)
 
     args.out.mkdir(parents=True, exist_ok=True)
