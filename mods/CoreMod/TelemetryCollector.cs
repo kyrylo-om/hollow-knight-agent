@@ -19,6 +19,10 @@ namespace CoreMod
         private static int _prevKnightHp;
         private static int _prevBossHp;
         private static float _invulnRemaining;
+        private static Rect _arena; // The fight's arena bounds, as in its episode header
+
+        // How far outside the arena a hazard may lie and still be recorded
+        private const float ArenaMargin = 2f;
 
         private static BossInfo _bossInfo;
         private static HealthManager _boss;
@@ -159,6 +163,7 @@ namespace CoreMod
         {
             PlayerData pd = PlayerData.instance;
             GetArenaBounds(out float minX, out float maxX, out float minY, out float maxY);
+            _arena = Rect.MinMaxRect(minX, minY, maxX, maxY);
             Vector2 knightExtents = HeroController.instance.GetComponent<Collider2D>().bounds.extents;
 
             return new EpisodeFileHeader
@@ -255,7 +260,14 @@ namespace CoreMod
         private static HealthManager FindBoss()
         {
             HealthManager[] bosses = BossSceneController.Instance.bosses;
-            return bosses != null && bosses.Length > 0 ? bosses[0] : null;
+            if (bosses != null && bosses.Length > 0) return bosses[0];
+
+            // Some scenes (GG_Sly, GG_Hollow_Knight, GG_Soul_Master) leave the list empty: find the boss by its FSM,
+            // whose states must all be in the boss's table ("Control" alone also names minions' FSMs)
+            if (_bossInfo == null) return null;
+            return UnityEngine.Object.FindObjectsOfType<HealthManager>().FirstOrDefault(hm =>
+                hm.GetComponents<PlayMakerFSM>().Any(fsm => fsm.FsmName == _bossInfo.Fsm.Name &&
+                    fsm.FsmStates.All(s => _bossInfo.Fsm.States.ContainsKey(s.Name))));
         }
 
         private static void BindBoss(HealthManager boss)
@@ -289,7 +301,8 @@ namespace CoreMod
             HeroController hc = HeroController.instance;
             PlayerData pd = PlayerData.instance;
 
-            if (_boss == null)
+            // Until a boss is found; a destroyed one is kept, so that IsBossDefeated sees it
+            if (ReferenceEquals(_boss, null))
             {
                 BindBoss(FindBoss());
             }
@@ -445,7 +458,15 @@ namespace CoreMod
                 }
             }
 
-            // 3. Enemy minions / destructible objects with health
+            // 3. Hazards out of the arena: projectiles flown off and pooled objects fallen out of the world stay
+            // damaging, but cannot reach the knight
+            if (b.max.x < _arena.xMin - ArenaMargin || b.min.x > _arena.xMax + ArenaMargin ||
+                b.max.y < _arena.yMin - ArenaMargin || b.min.y > _arena.yMax + ArenaMargin)
+            {
+                return true;
+            }
+
+            // 4. Enemy minions / destructible objects with health
             if (hm != null && hm.hp > 0)
             {
                 switch (bossId)
@@ -459,7 +480,7 @@ namespace CoreMod
                 return true;
             }
 
-            // 4. Boss-specific entity filters
+            // 5. Boss-specific entity filters
             switch (bossId)
             {
                 case BossRegistry.FalseKnight:
@@ -760,7 +781,8 @@ namespace CoreMod
 
         private static bool IsBossDefeated(int bossHp)
         {
-            if (_boss == null) return false;
+            // A boss whose object is destroyed as it dies (Sheo) compares equal to null but keeps its reference
+            if (_boss == null) return !ReferenceEquals(_boss, null);
 
             byte bossId = _bossInfo != null ? _bossInfo.Id : BossRegistry.UnknownBossId;
             switch (bossId)
