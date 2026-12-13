@@ -9,9 +9,9 @@ each: a step of 4 masks runs 4 physics ticks and returns their 4 frames.
     frames, info = env.reset()
     frames, reward, terminated, truncated, info = env.step([ActionButtons.RIGHT] * 4)
 
-Reward per step: boss damage dealt as a fraction of the boss's starting HP, minus masks lost as a fraction of max
-health. For a boss with one HP bar, a won fight without damage sums to 1; bosses whose HP refills between phases
-(False Knight) sum to more.
+Reward per step: boss damage dealt as a fraction of the boss's starting HP, minus hit_penalty times masks lost as a
+fraction of max health. For a boss with one HP bar, a won fight without damage sums to 1; bosses whose HP refills
+between phases (False Knight) sum to more.
 """
 
 from __future__ import annotations
@@ -27,7 +27,9 @@ from game.protocol import EpisodeHeader, EpisodeStatus, Frame
 TERMINAL = (EpisodeStatus.KNIGHT_DIED, EpisodeStatus.BOSS_DEFEATED)
 
 
-def step_reward(prev: Frame, frames: list[Frame], header: EpisodeHeader, boss_hp_max: int) -> tuple[float, int, int]:
+def step_reward(
+    prev: Frame, frames: list[Frame], header: EpisodeHeader, boss_hp_max: int, hit_penalty: float = 1.0
+) -> tuple[float, int, int]:
     """
     (reward, boss damage dealt, knight damage taken) over a step's frames, prev being the frame before them.
     Only HP drops count, tick by tick: boss HP can go back up (False Knight's armor refills between phases).
@@ -36,7 +38,7 @@ def step_reward(prev: Frame, frames: list[Frame], header: EpisodeHeader, boss_hp
     for a, b in zip([prev, *frames], frames):
         dealt += max(max(a.header.boss_hp, 0) - max(b.header.boss_hp, 0), 0)
         taken += max(a.header.knight_hp - b.header.knight_hp, 0)
-    return dealt / boss_hp_max - taken / header.max_health, dealt, taken
+    return dealt / boss_hp_max - hit_penalty * taken / header.max_health, dealt, taken
 
 
 class HollowKnightEnv(gym.Env):
@@ -49,11 +51,14 @@ class HollowKnightEnv(gym.Env):
         host: str = DEFAULT_HOST,
         port: int = DEFAULT_PORT,
         max_steps: int | None = None,
+        hit_penalty: float = 1.0,
     ):
-        """boss_id None waits for fights entered by hand. max_steps truncates long fights."""
+        """boss_id None waits for fights entered by hand. max_steps truncates long fights. hit_penalty weighs masks
+        lost in the reward."""
         self.boss_id = boss_id
         self.difficulty = difficulty
         self.max_steps = max_steps
+        self.hit_penalty = hit_penalty
         self.client = TrainClient(host, port)
         self.action_space = spaces.Sequence(spaces.Discrete(256))  # One ActionButtons mask per tick
 
@@ -86,7 +91,8 @@ class HollowKnightEnv(gym.Env):
 
         reward, dealt, taken = 0.0, 0, 0
         if result.frames:
-            reward, dealt, taken = step_reward(self._last, result.frames, self.header, self._boss_hp_max)
+            reward, dealt, taken = step_reward(self._last, result.frames, self.header, self._boss_hp_max,
+                                                self.hit_penalty)
             self._last = result.frames[-1]
 
         terminated = result.status in TERMINAL

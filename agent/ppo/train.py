@@ -310,6 +310,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--gamma", type=float, default=0.99, help="Discount factor")
     parser.add_argument("--gae-lambda", type=float, default=0.95, help="GAE lambda")
     parser.add_argument("--win-bonus", type=float, default=1.0, help="Reward added on the last step of a won fight")
+    parser.add_argument("--hit-penalty", type=float, default=1.0,
+                        help="Weight of masks lost (as a fraction of max health) in the reward")
     parser.add_argument("--max-seconds", type=float, default=120.0,
                         help="Cut a fight off after this much game time; it is bootstrapped, not ended")
     parser.add_argument("--save-every", type=int, default=25, help="Iterations between actor snapshots")
@@ -368,7 +370,8 @@ def main():
 
     boss_id = actor.boss_id
     max_steps = int(args.max_seconds / (FRAME_DT * actor.ticks_per_step))
-    env = HollowKnightEnv(boss_id, host=args.host, port=args.port, max_steps=max_steps)
+    env = HollowKnightEnv(boss_id, host=args.host, port=args.port, max_steps=max_steps,
+                          hit_penalty=args.hit_penalty)
     hello = env.client.connect()
 
     started = datetime.now()

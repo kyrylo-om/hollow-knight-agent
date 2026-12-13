@@ -118,7 +118,7 @@ It plays the BC policy's boss through TrainMod (as `hk-run` does: start the game
 
 - **Critic:** a separate network on the policy's input plus `obs_critic_extra` (HP fractions). It starts untrained, so the first `--critic-warmup` iterations train only the critic and leave the actor as BC made it.
 - **Actor:** clipped PPO plus `--kl-bc` times the KL divergence from the BC policy, which keeps it from drifting far from the demonstrations.
-- **Reward:** the environment's (boss damage dealt minus masks lost, see below) plus `--win-bonus` on the last step of a won fight. A fight cut off after `--max-seconds` is bootstrapped from the critic, not counted as ended.
+- **Reward:** the environment's (boss damage dealt minus `--hit-penalty` times masks lost, see below) plus `--win-bonus` on the last step of a won fight. A fight cut off after `--max-seconds` is bootstrapped from the critic, not counted as ended.
 
 | Option | Default | |
 |---|---|---|
@@ -130,6 +130,7 @@ It plays the BC policy's boss through TrainMod (as `hk-run` does: start the game
 | `--kl-bc` | 0.05 | Weight of the KL to the BC policy |
 | `--gamma`, `--gae-lambda` | 0.99, 0.95 | |
 | `--win-bonus` | 1.0 | |
+| `--hit-penalty` | 1.0 | Weight of masks lost in the reward; raise it to make dodging pay |
 | `--max-seconds` | 120 | Game time before a fight is cut off |
 | `--save-every` | 25 | Iterations between actor snapshots |
 
@@ -211,7 +212,7 @@ frames, info = env.reset()                       # [first frame], {"header", "ep
 frames, reward, terminated, truncated, info = env.step([ActionButtons.ATTACK, ActionButtons.ATTACK, 0, 0])
 ```
 
-An action is one button mask per tick, and the step returns the frames of those ticks (fewer when the fight ends during it). Reward is boss damage dealt over the boss's starting HP minus masks lost over max health, counted tick by tick. `terminated` means a death or a win; `truncated` means the fight was aborted or hit `max_steps`. The client warns when the game reads other buttons than the ones sent (`info["held_mismatches"]`), for example when a key is held on the keyboard.
+An action is one button mask per tick, and the step returns the frames of those ticks (fewer when the fight ends during it). Reward is boss damage dealt over the boss's starting HP minus `hit_penalty` (1 by default) times masks lost over max health, counted tick by tick. `terminated` means a death or a win; `truncated` means the fight was aborted or hit `max_steps`. The client warns when the game reads other buttons than the ones sent (`info["held_mismatches"]`), for example when a key is held on the keyboard.
 
 ### Protocol
 
