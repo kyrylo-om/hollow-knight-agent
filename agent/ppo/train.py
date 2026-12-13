@@ -3,8 +3,8 @@
 PPO fine-tuning of a BC policy against the game (TrainMod), with a KL penalty that keeps it near the BC policy.
 
 Usage:
-    hk-ppo-train --bc bc_fk --out ppo_fk --hours 8
-    hk-ppo-train --out ppo_fk --resume --hours 2   # continues with the settings stored in config.json
+    hk-ppo-train --bc bc_fk --out ppo_fk
+    hk-ppo-train --out ppo_fk --resume   # continues with the settings stored in config.json
 
 Each iteration plays whole fights with sampled actions until it has --steps-per-iter decisions, then updates the
 critic and the actor (clipped PPO plus --kl-bc times the KL to the BC policy). The first --critic-warmup iterations
@@ -55,7 +55,7 @@ from run import Result, fight_result, git_state
 STATE_FILE = "ppo_state.pt"
 CONFIG_FILE = "config.json"
 MAX_GRAD_NORM = 0.5
-RESUME_KEEPS = ("out", "resume", "hours", "host", "port")  # Taken from the command line on --resume, not config.json
+RESUME_KEEPS = ("out", "resume", "host", "port")  # Taken from the command line on --resume, not config.json
 
 def run_dir(out: Path) -> Path:
     """Where a PPO run's record goes: data/runs/<model name>/train/, next to hk-run's evaluations of the model."""
@@ -290,32 +290,32 @@ class StopRequest:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Fine-tune a BC policy with PPO against the game.")
+    parser = argparse.ArgumentParser(description="Fine-tune a BC policy with PPO against the game.",
+                                     formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     parser.add_argument("--bc", type=find(MODELS_DIR), help="BC model folder to start from, or its name in data/models/")
     parser.add_argument("--out", type=inside(MODELS_DIR), required=True,
                         help="Output model folder, or a name for a folder in data/models/")
     parser.add_argument("--resume", action="store_true",
-                        help="Continue the run in --out with its config.json settings (only --hours, --host and "
-                             "--port are taken from the command line)")
-    parser.add_argument("--hours", type=float, default=8.0, help="Stop after this much wall time (default 8)")
+                        help="Continue the run in --out with its config.json settings (only --host and --port "
+                             "are taken from the command line)")
     parser.add_argument("--steps-per-iter", type=int, default=4096,
                         help="Decisions per iteration; whole fights are played until there are this many")
     parser.add_argument("--epochs", type=int, default=4, help="PPO passes over each iteration's decisions")
-    parser.add_argument("--minibatch", type=int, default=512)
-    parser.add_argument("--lr-actor", type=float, default=2e-5)
-    parser.add_argument("--lr-critic", type=float, default=3e-4)
+    parser.add_argument("--minibatch", type=int, default=512, help="Decisions per gradient step")
+    parser.add_argument("--lr-actor", type=float, default=2e-5, help="Actor learning rate")
+    parser.add_argument("--lr-critic", type=float, default=3e-4, help="Critic learning rate")
     parser.add_argument("--clip", type=float, default=0.1, help="PPO ratio clip")
     parser.add_argument("--critic-warmup", type=int, default=5, help="First iterations that train only the critic")
     parser.add_argument("--kl-bc", type=float, default=0.05, help="Weight of the KL to the BC policy in the actor loss")
-    parser.add_argument("--gamma", type=float, default=0.99)
-    parser.add_argument("--gae-lambda", type=float, default=0.95)
+    parser.add_argument("--gamma", type=float, default=0.99, help="Discount factor")
+    parser.add_argument("--gae-lambda", type=float, default=0.95, help="GAE lambda")
     parser.add_argument("--win-bonus", type=float, default=1.0, help="Reward added on the last step of a won fight")
     parser.add_argument("--max-seconds", type=float, default=120.0,
                         help="Cut a fight off after this much game time; it is bootstrapped, not ended")
     parser.add_argument("--save-every", type=int, default=25, help="Iterations between actor snapshots")
-    parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--host", default=DEFAULT_HOST)
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--seed", type=int, default=0, help="Seed for weights init, action sampling and minibatch order")
+    parser.add_argument("--host", default=DEFAULT_HOST, help="TrainMod host")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="TrainMod port")
     args = parser.parse_args()
 
     config_path = run_dir(args.out) / CONFIG_FILE
@@ -373,7 +373,7 @@ def main():
     started = datetime.now()
     if args.resume:
         config = json.loads((runs / CONFIG_FILE).read_text())
-        config["resumes"].append({"started": started.isoformat(timespec="seconds"), "hours": args.hours,
+        config["resumes"].append({"started": started.isoformat(timespec="seconds"),
                                   "after_iteration": counters["iteration"], "git": git_state()})
     else:
         config = {
@@ -400,7 +400,7 @@ def main():
         fights_csv.writeheader()
         updates_csv.writeheader()
 
-    print(f"PPO on {BOSS_NAMES.get(boss_id, boss_id)} from {args.bc}, writing to {out} and {runs}, for {args.hours:g} h")
+    print(f"PPO on {BOSS_NAMES.get(boss_id, boss_id)} from {args.bc}, writing to {out} and {runs}")
     stop = StopRequest()
     wall_start = time.monotonic()
     base_hours = counters["wall_hours"]
@@ -409,7 +409,7 @@ def main():
         return base_hours + (time.monotonic() - wall_start) / 3600
 
     try:
-        while not stop.requested and time.monotonic() - wall_start < args.hours * 3600:
+        while not stop.requested:
             iteration = counters["iteration"] + 1
             actor_frozen = iteration <= args.critic_warmup
 

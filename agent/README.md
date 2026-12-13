@@ -110,8 +110,8 @@ The policy outputs Jump, Attack, Dash and QuickCast as separate yes/no predictio
 ## Fine-tune with PPO
 
 ```
-hk-ppo-train --bc bc_fk --out ppo_fk --hours 8      # data/models/bc_fk -> data/models/ppo_fk
-hk-ppo-train --out ppo_fk --resume --hours 2        # continue it
+hk-ppo-train --bc bc_fk --out ppo_fk               # data/models/bc_fk -> data/models/ppo_fk
+hk-ppo-train --out ppo_fk --resume                  # continue it
 ```
 
 It plays the BC policy's boss through TrainMod (as `hk-run` does: start the game, load a save, turn rendering off with 0) and fine-tunes the policy with PPO. Each iteration plays whole fights with sampled actions until it has `--steps-per-iter` decisions, then updates:
@@ -122,7 +122,6 @@ It plays the BC policy's boss through TrainMod (as `hk-run` does: start the game
 
 | Option | Default | |
 |---|---|---|
-| `--hours` | 8 | Stops after this much wall time, saving everything |
 | `--steps-per-iter` | 4096 | Decisions per iteration (about 6 fights) |
 | `--epochs`, `--minibatch` | 4, 512 | PPO passes over each iteration's decisions |
 | `--lr-actor`, `--lr-critic` | 2e-5, 3e-4 | |
@@ -134,7 +133,7 @@ It plays the BC policy's boss through TrainMod (as `hk-run` does: start the game
 | `--max-seconds` | 120 | Game time before a fight is cut off |
 | `--save-every` | 25 | Iterations between actor snapshots |
 
-Ctrl+C finishes the current fight, updates on the iteration's fights so far, saves and stops (a second Ctrl+C stops at once). `--resume` continues from the last saved iteration with the settings in `config.json`; only `--hours`, `--host` and `--port` come from the command line. A fight lost to a dropped connection is discarded, and the script reconnects. Without `--resume` it refuses an `--out` that already holds a run, and a `data/runs/<out name>/train/` left from an earlier one.
+It runs until Ctrl+C, which finishes the current fight, updates on the iteration's fights so far, saves and stops (a second Ctrl+C stops at once). `--resume` continues from the last saved iteration with the settings in `config.json`; only `--host` and `--port` come from the command line. A fight lost to a dropped connection is discarded, and the script reconnects. Without `--resume` it refuses an `--out` that already holds a run, and a `data/runs/<out name>/train/` left from an earlier one.
 
 The model goes to `--out`, a model folder: `hk-run --model ppo_fk` plays the latest policy, and `hk-run --model ppo_fk/checkpoints/ppo_fk_it0100` a snapshot.
 
