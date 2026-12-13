@@ -44,6 +44,7 @@ Files and folders in `data/` can be given by bare name: `--model false_knight1` 
 | `data/processed/<name>/` | `hk-preprocess` output |
 | `data/models/<name>/` | Model folders: `hk-bc-train` and `hk-ppo-train` output |
 | `data/runs/<model>/<date_time>/` | `hk-run` output: recorded evaluation fights |
+| `data/runs/<model>/train/` | `hk-ppo-train` output: the training fights and logs |
 
 `data/` is at the repository root and is not tracked by git, except `data/README.md`, which describes the data.
 
@@ -133,19 +134,24 @@ It plays the BC policy's boss through TrainMod (as `hk-run` does: start the game
 | `--max-seconds` | 120 | Game time before a fight is cut off |
 | `--save-every` | 25 | Iterations between actor snapshots |
 
-Ctrl+C finishes the current fight, updates on the iteration's fights so far, saves and stops (a second Ctrl+C stops at once). `--resume` continues from the last saved iteration with the settings in `config.json`; only `--hours`, `--host` and `--port` come from the command line. A fight lost to a dropped connection is discarded, and the script reconnects. It refuses an `--out` that already holds a run unless `--resume` is given.
+Ctrl+C finishes the current fight, updates on the iteration's fights so far, saves and stops (a second Ctrl+C stops at once). `--resume` continues from the last saved iteration with the settings in `config.json`; only `--hours`, `--host` and `--port` come from the command line. A fight lost to a dropped connection is discarded, and the script reconnects. Without `--resume` it refuses an `--out` that already holds a run, and a `data/runs/<out name>/train/` left from an earlier one.
 
-`--out` is a model folder: `hk-run --model ppo_fk` plays the latest policy, and `hk-run --model ppo_fk/checkpoints/ppo_fk_it0100` a snapshot.
+The model goes to `--out`, a model folder: `hk-run --model ppo_fk` plays the latest policy, and `hk-run --model ppo_fk/checkpoints/ppo_fk_it0100` a snapshot.
 
-| Output | Contents |
+| Model output (`data/models/ppo_fk/`) | Contents |
 |---|---|
 | `policy.pt`, `preprocessor.json` | Latest actor; the BC model's `preprocessor.json`, unchanged |
+| `checkpoints/<out>_itNNNN/` | Actor snapshot every `--save-every` iterations, a model folder each |
+| `ppo_state.pt` | Actor, critic, optimizers, counters and RNG states, for `--resume` |
+
+The record of the run goes to `data/runs/<out name>/train/`, next to `hk-run`'s evaluations of the model:
+
+| Run output (`data/runs/ppo_fk/train/`) | Contents |
+|---|---|
 | `config.json` | Settings, BC model, boss, game clock, git commit, start time, and one entry per `--resume` |
 | `fights.csv` | One row per training fight: `run.py`'s columns (below) plus `iteration`, `total_steps` (decisions so far), `wall_hours` and `return` (summed reward). These fights use sampled actions. |
 | `updates.csv` | One row per iteration: `actor_frozen` (critic warm-up), `policy_loss`, `value_loss`, `entropy`, `kl_bc` (KL from the BC policy after the update), `approx_kl` (from before the update), `clip_frac`, `explained_variance` (of the returns by the critic), `steps_per_sec`, `update_seconds` |
 | `fights/NNNNN.bin` | Every tick of every training fight in RecordMod's format |
-| `checkpoints/<out>_itNNNN/` | Actor snapshot every `--save-every` iterations, a model folder each |
-| `ppo_state.pt` | Actor, critic, optimizers, counters and RNG states, for `--resume` |
 
 An iteration's fights and rows are written only once its update is done, so a stopped run leaves no half iteration.
 

@@ -10,15 +10,16 @@ Each iteration plays whole fights with sampled actions until it has --steps-per-
 critic and the actor (clipped PPO plus --kl-bc times the KL to the BC policy). The first --critic-warmup iterations
 train only the critic, so that advantages from an untrained critic don't move the actor.
 
-Writes to --out, a model folder that hk-run plays as it is:
-  config.json                  settings, boss, game clock, git commit, start and resume times
+Writes the model to --out, a model folder that hk-run plays as it is:
   policy.pt, preprocessor.json latest actor; the BC model's preprocessor.json, unchanged
   ppo_state.pt                 actor, critic, optimizers, counters and RNG states: what --resume reads
+  checkpoints/<out>_itNNNN/    actor snapshot every --save-every iterations, a model folder each
+and the run's record to data/runs/<out name>/train/ (hk-run's evaluations of the model go next to it):
+  config.json                  settings, boss, game clock, git commit, start and resume times
   fights.csv                   one row per training fight: run.py's columns plus iteration, total_steps, wall_hours,
                                return
   updates.csv                  one row per iteration: losses and diagnostics
   fights/NNNNN.bin             every tick of every training fight, in RecordMod's format
-  checkpoints/<out>_itNNNN/    actor snapshot every --save-every iterations, a model folder each
 
 An iteration's fights are written together with its update. A fight lost to a dropped connection is discarded.
 Ctrl+C finishes the current fight, updates on the iteration's fights so far, saves and stops; a second Ctrl+C stops
@@ -44,7 +45,7 @@ from torch import nn
 from game.client import DEFAULT_HOST, DEFAULT_PORT, GameError, ProtocolError
 from game.env import HollowKnightEnv
 from game.protocol import BOSS_NAMES, FRAME_DT, EpisodeHeader, EpisodeStatus, Frame, write_episode
-from paths import MODELS_DIR, find, inside
+from paths import MODELS_DIR, RUNS_DIR, find, inside
 from policy.actions import PRESS_TICKS, entropy, kl_divergence, log_prob
 from policy.actor import Actor
 from policy.checkpoint import PREPROCESSOR_FILE, load_policy, load_preprocessor, save_policy
@@ -55,6 +56,11 @@ STATE_FILE = "ppo_state.pt"
 CONFIG_FILE = "config.json"
 MAX_GRAD_NORM = 0.5
 RESUME_KEEPS = ("out", "resume", "hours", "host", "port")  # Taken from the command line on --resume, not config.json
+
+def run_dir(out: Path) -> Path:
+    """Where a PPO run's record goes: data/runs/<model name>/train/, next to hk-run's evaluations of the model."""
+    return RUNS_DIR / Path(out).resolve().name / "train"
+
 
 UPDATE_COLUMNS = [
     "iteration", "total_steps", "wall_hours", "fights", "actor_frozen", "policy_loss", "value_loss", "entropy",
@@ -312,7 +318,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     args = parser.parse_args()
 
-    config_path = args.out / CONFIG_FILE
+    config_path = run_dir(args.out) / CONFIG_FILE
     if args.resume:
         assert (args.out / STATE_FILE).exists(), f"Nothing to resume: {args.out / STATE_FILE} doesn't exist"
         stored = json.loads(config_path.read_text())["args"]
@@ -324,13 +330,17 @@ def parse_args() -> argparse.Namespace:
         assert not (args.out / STATE_FILE).exists(), (
             f"{args.out} already holds a PPO run: pass --resume to continue it, or choose another --out"
         )
+        assert not run_dir(args.out).exists(), (
+            f"{run_dir(args.out)} holds the record of an earlier run: delete it, or choose another --out"
+        )
     return args
 
 
 def main():
     args = parse_args()
     out: Path = args.out
-    (out / "fights").mkdir(parents=True, exist_ok=True)
+    runs = run_dir(out)
+    (runs / "fights").mkdir(parents=True, exist_ok=True)
 
     torch.manual_seed(args.seed)
     bc = load_policy(args.bc)
@@ -362,7 +372,7 @@ def main():
 
     started = datetime.now()
     if args.resume:
-        config = json.loads((out / CONFIG_FILE).read_text())
+        config = json.loads((runs / CONFIG_FILE).read_text())
         config["resumes"].append({"started": started.isoformat(timespec="seconds"), "hours": args.hours,
                                   "after_iteration": counters["iteration"], "git": git_state()})
     else:
@@ -377,10 +387,11 @@ def main():
             "started": started.isoformat(timespec="seconds"),
             "resumes": [],
         }
-    (out / CONFIG_FILE).write_text(json.dumps(config, indent=2))
+    (runs / CONFIG_FILE).write_text(json.dumps(config, indent=2))
 
-    fights_file = open(out / "fights.csv", "a", newline="")
-    updates_file = open(out / "updates.csv", "a", newline="")
+    mode = "a" if args.resume else "w"
+    fights_file = open(runs / "fights.csv", mode, newline="")
+    updates_file = open(runs / "updates.csv", mode, newline="")
     fight_columns = ["fight", "iteration", "total_steps", "wall_hours",
                      *[c for c in Result.__dataclass_fields__ if c != "fight"], "return"]
     fights_csv = csv.DictWriter(fights_file, fieldnames=fight_columns)
@@ -389,7 +400,7 @@ def main():
         fights_csv.writeheader()
         updates_csv.writeheader()
 
-    print(f"PPO on {BOSS_NAMES.get(boss_id, boss_id)} from {args.bc}, writing to {out}, for {args.hours:g} h")
+    print(f"PPO on {BOSS_NAMES.get(boss_id, boss_id)} from {args.bc}, writing to {out} and {runs}, for {args.hours:g} h")
     stop = StopRequest()
     wall_start = time.monotonic()
     base_hours = counters["wall_hours"]
@@ -441,7 +452,7 @@ def main():
             if iteration % args.save_every == 0:
                 save_policy(out / "checkpoints" / f"{out.name}_it{iteration:04d}", policy, preprocessor_json)
             for row, fight in zip(rows, fights):
-                write_episode(out / "fights" / f"{row['fight']:05d}.bin", fight.header, fight.frames)
+                write_episode(runs / "fights" / f"{row['fight']:05d}.bin", fight.header, fight.frames)
                 fights_csv.writerow(row)
             updates_csv.writerow({
                 "iteration": iteration, "total_steps": counters["total_steps"],
@@ -462,7 +473,7 @@ def main():
         env.close()
         fights_file.close()
         updates_file.close()
-    print(f"Stopped after iteration {counters['iteration']} ({counters['fights']} fights): {out}")
+    print(f"Stopped after iteration {counters['iteration']} ({counters['fights']} fights): {out}, {runs}")
 
 
 if __name__ == "__main__":

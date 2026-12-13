@@ -6,8 +6,9 @@ All data in this project was produced by the team: there is no external dataset.
 |---|---|---|
 | `recordings/` | Human gameplay recordings, one `.bin` file per boss fight | RecordMod (`mods/RecordMod/`) |
 | `processed/<name>/` | Training arrays built from the recordings | `hk-preprocess` |
-| `models/<name>/` | Trained policies; for PPO also its training fights and logs | `hk-bc-train`, `hk-ppo-train` |
+| `models/<name>/` | Trained policies | `hk-bc-train`, `hk-ppo-train` |
 | `runs/<model>/<date_time>/` | Evaluation fights played by a trained policy | `hk-run` |
+| `runs/<model>/train/` | PPO training fights and logs | `hk-ppo-train` |
 
 Commands and file formats are described in `agent/README.md`.
 
