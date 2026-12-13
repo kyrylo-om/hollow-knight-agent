@@ -313,7 +313,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-seconds", type=float, default=120.0,
                         help="Cut a fight off after this much game time; it is bootstrapped, not ended")
     parser.add_argument("--save-every", type=int, default=25, help="Iterations between actor snapshots")
-    parser.add_argument("--seed", type=int, default=0, help="Seed for weights init, action sampling and minibatch order")
+    parser.add_argument("--seed", type=int, default=0,
+                        help="Seed for weights init, action sampling and minibatch order")
     parser.add_argument("--host", default=DEFAULT_HOST, help="TrainMod host")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="TrainMod port")
     args = parser.parse_args()
@@ -412,6 +413,8 @@ def main():
         while not stop.requested:
             iteration = counters["iteration"] + 1
             actor_frozen = iteration <= args.critic_warmup
+            warmup = f" (critic warm-up {iteration}/{args.critic_warmup})" if actor_frozen else ""
+            print(f"\n━━ iteration {iteration}{warmup} " + "━" * 40)
 
             # Collect whole fights
             collect_start = time.monotonic()
@@ -420,7 +423,9 @@ def main():
             steps = 0
             while steps < args.steps_per_iter and not stop.requested:
                 try:
+                    fight_start = time.monotonic()
                     fight = play_fight(env, actor, args.win_bonus)
+                    fight_seconds = time.monotonic() - fight_start
                 except (OSError, ProtocolError, GameError) as e:
                     print(f"Fight lost ({e!r}): discarded, reconnecting")
                     env.close()
@@ -433,8 +438,8 @@ def main():
                 row = {key: value for key, value in asdict(result).items() if key != "fight"}
                 rows.append({"fight": number, "iteration": iteration, "total_steps": counters["total_steps"] + steps,
                              "wall_hours": round(hours(), 4), **row, "return": round(sum(fight.rewards), 4)})
-                print(f"  fight {number:5d}: {result.outcome:<14} game {result.seconds:6.1f} s, "
-                      f"hits taken {result.hits_taken}, hits dealt {result.hits_landed}")
+                print(f"  fight {number:5d}: {result.outcome:<14} actual {fight_seconds:6.1f} s, "
+                      f"game {result.seconds:6.1f} s, hits taken {result.hits_taken}, hits dealt {result.hits_landed}")
             if not fights:
                 break
             collect_seconds = time.monotonic() - collect_start
@@ -463,12 +468,23 @@ def main():
             updates_file.flush()
             save_state(out / STATE_FILE, counters, policy, critic, opt_actor, opt_critic, actor, generator)
 
-            wins = sum(f.status == EpisodeStatus.BOSS_DEFEATED for f in fights)
+            outcomes = [f.status for f in fights]
             ev = stats["explained_variance"]
-            print(f"iteration {iteration:4d}{' (critic only)' if actor_frozen else ''}: {wins}/{len(fights)} won, "
+            ev = "-" if ev is None else f"{ev:.2f}"
+            print(f"  ─ {len(fights)} fights: {outcomes.count(EpisodeStatus.BOSS_DEFEATED)} won, "
+                  f"{outcomes.count(EpisodeStatus.KNIGHT_DIED)} died, {outcomes.count(EpisodeStatus.ABORTED)} cut off; "
+                  f"mean return {np.mean([r['return'] for r in rows]):.2f}, "
                   f"hits taken {np.mean([r['hits_taken'] for r in rows]):.1f}, "
-                  f"explained variance {'-' if ev is None else f'{ev:.2f}'}, kl_bc {stats['kl_bc']:.4f}, "
-                  f"{steps / collect_seconds:.0f} steps/s, {counters['wall_hours']:.2f} h")
+                  f"hits dealt {np.mean([r['hits_landed'] for r in rows]):.1f}")
+            if actor_frozen:
+                print(f"  ─ update: critic only, explained variance {ev}, value loss {stats['value_loss']:.4f}")
+            else:
+                print(f"  ─ update: explained variance {ev}, kl_bc {stats['kl_bc']:.4f}, "
+                      f"approx_kl {stats['approx_kl']:.4f}, clipped {stats['clip_frac']:.1%}, "
+                      f"entropy {stats['entropy']:.2f}")
+            print(f"  ─ {steps} steps in {collect_seconds / 60:.1f} min ({steps / collect_seconds:.0f} steps/s), "
+                  f"update {update_seconds:.1f} s; total {counters['total_steps']} steps, "
+                  f"{counters['wall_hours']:.2f} h")
     finally:
         env.close()
         fights_file.close()
