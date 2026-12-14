@@ -460,3 +460,4 @@ Directory.Build.props
 !/data/models/
 !/data/README.md
 /docs/
+checkpoints/

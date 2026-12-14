@@ -1,0 +1,39 @@
+{
+  "args": {
+    "bc": "data\\models\\pure_vessel1",
+    "out": "C:\\Users\\Dog\\Desktop\\hollow-knight-agent\\data\\models\\ppo_test",
+    "resume": false,
+    "hours": 8.0,
+    "steps_per_iter": 4096,
+    "epochs": 4,
+    "minibatch": 512,
+    "lr_actor": 2e-05,
+    "lr_critic": 0.0003,
+    "clip": 0.1,
+    "critic_warmup": 5,
+    "kl_bc": 0.05,
+    "gamma": 0.99,
+    "gae_lambda": 0.95,
+    "win_bonus": 1.0,
+    "max_seconds": 120.0,
+    "save_every": 25,
+    "seed": 0,
+    "host": "127.0.0.1",
+    "port": 11451
+  },
+  "boss_id": 41,
+  "boss_name": "Pure Vessel",
+  "ticks_per_step": 4,
+  "press_ticks": 2,
+  "game": {
+    "protocol_version": 2,
+    "fixed_clock": true,
+    "fixed_dt": 0.019999999552965164
+  },
+  "git": {
+    "commit": null,
+    "dirty": null
+  },
+  "started": "2026-12-13T02:06:29",
+  "resumes": []
+}
