@@ -458,6 +458,7 @@ Directory.Build.props
 
 /data/*
 !/data/models/
+!/data/figures
 !/data/README.md
 /docs/
 checkpoints/

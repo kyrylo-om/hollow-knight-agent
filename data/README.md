@@ -1,6 +1,6 @@
 # Data
 
-All data in this project was produced by the team: there is no external dataset. Only this README is tracked by git. Everything else in `data/` is ignored (see `.gitignore`), so it is not in the repository.
+All data in this project was produced by us, there is no external dataset. Only this README and trained checkpoints in `data/models/` are tracked by git. Raw recordings, processed arrays, and run logs in `data/` are ignored (see `.gitignore`), so they are not in the repository.
 
 | Folder | Contents | Made by |
 |---|---|---|
