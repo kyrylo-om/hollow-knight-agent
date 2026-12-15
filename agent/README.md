@@ -46,7 +46,7 @@ Files and folders in `data/` can be given by bare name: `--model false_knight1` 
 | `data/runs/<model>/<date_time>/` | `hk-run` output: recorded evaluation fights |
 | `data/runs/<model>/train/` | `hk-ppo-train` output: the training fights and logs |
 
-`data/` is at the repository root and is not tracked by git, except `data/README.md`, which describes the data.
+`data/` is at the repository root. Only `data/README.md` and `data/models/` are tracked by git.
 
 ## Recordings
 
@@ -83,7 +83,7 @@ All files must be of the same boss. By default only won fights are kept. The spl
 
 The `.npz` files can be rebuilt at any time; the `.bin` recordings are the only data that can't be regenerated. Settings such as decision interval, mirroring and validation fraction live in `PreprocessConfig` in `dataset/preprocess.py`.
 
-Mirroring flips every training fight horizontally to double the data. It needs the boss's left/right FSM state pairs in `MIRROR_STATE_PAIRS` in `game/boss_states.py`. Only Gruz Mother has them so far.
+Mirroring flips every training fight horizontally to double the data. It needs the boss's left/right FSM state pairs in `MIRROR_STATE_PAIRS` in `game/boss_states.py` (currently defined for Gruz Mother, False Knight, Soul Master, and Pure Vessel).
 
 ## Train a BC policy
 

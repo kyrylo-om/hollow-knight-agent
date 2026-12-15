@@ -79,4 +79,5 @@ The zips are in `<ModName>/Output/`. Unzip each into `<Managed>/Mods/<ModName>/`
 The game's save-data folder holds `ModLog.txt` (the mods' log), the mod settings and RecordMod's `Recordings/`:
 
 - Linux: `~/.config/unity3d/Team Cherry/Hollow Knight`
+- macOS: `~/Library/Application Support/unity.Team Cherry.Hollow Knight`
 - Windows: `%USERPROFILE%\AppData\LocalLow\Team Cherry\Hollow Knight`
