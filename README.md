@@ -91,6 +91,14 @@ hk-ppo-train --bc bc_fk --out ppo_fk
 
 Command options, the TCP protocol, and file formats are documented in [`agent/README.md`](agent/README.md), [`mods/README.md`](mods/README.md), and [`data/README.md`](data/README.md).
 
+## Tests
+
+Unit tests in `agent/tests/` cover binary protocol serialization, preprocessing (horizontal mirroring, fight-level splits, and offline-vs-live transform parity), and policy invariants (DeepSets permutation invariance, entity masking, action decoding, and checkpointing). Run them from `agent/` with the virtual environment active:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
 ## AI usage
 
 AI coding assistants were used during development:
